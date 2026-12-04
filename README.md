@@ -4,9 +4,10 @@
 
 ## AirNote 产品家族
 
+- **官方网站**：[https://ainote.uk](https://ainote.uk)
 - **AirNote Personal（单机个人版 · 本仓库）**：[airnote-app/personal](https://github.com/airnote-app/personal)
 - **AirNote Cloud（私有云端版）**：[airnote-app/cloud](https://github.com/airnote-app/cloud)
-- **官方网站**：[airnote-app/site](https://github.com/airnote-app/site)
+- **官网仓库**：[airnote-app/site](https://github.com/airnote-app/site)
 
 ## 核心特性
 
