@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- Windows 11 Fluent layered backplate -->
+    <linearGradient id="win-back" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="50%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <!-- Front acrylic glass tile -->
+    <linearGradient id="win-front" x1="40" y1="40" x2="460" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14b8a6" />
+      <stop offset="52%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <!-- Diagonal Fluent acrylic sheen -->
+    <linearGradient id="win-sheen" x1="36" y1="36" x2="360" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42" />
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <!-- Crisp Fluent border highlight -->
+    <linearGradient id="win-rim" x1="40" y1="40" x2="472" y2="472" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#99f6e4" stop-opacity="0.52" />
+    </linearGradient>
+    <!-- Local vault badge fill -->
+    <linearGradient id="win-badge" x1="322" y1="322" x2="474" y2="474" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#064e3b" stop-opacity="0.96" />
+    </linearGradient>
+    <filter id="win-shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#022c22" flood-opacity="0.30" />
+    </filter>
+  </defs>
+
+  <!-- Subtle offset Fluent backplate for Windows 11 depth -->
+  <rect x="44" y="52" width="424" height="424" rx="76" fill="url(#win-back)" opacity="0.55" />
+
+  <!-- Main Windows 11 Soft-Rounded Tile (rx=72, sharper than macOS squircle) -->
+  <rect x="32" y="32" width="448" height="448" rx="72" fill="url(#win-front)" filter="url(#win-shadow)" />
+  <rect x="32" y="32" width="448" height="448" rx="72" fill="url(#win-sheen)" />
+  <rect x="37" y="37" width="438" height="438" rx="67" stroke="url(#win-rim)" stroke-width="8" />
+
+  <!-- Subtle Windows Fluent 4-pane glass reflection watermark (top-left) -->
+  <g opacity="0.18" fill="#ffffff">
+    <rect x="76" y="76" width="26" height="26" rx="5" />
+    <rect x="108" y="76" width="26" height="26" rx="5" />
+    <rect x="76" y="108" width="26" height="26" rx="5" />
+    <rect x="108" y="108" width="26" height="26" rx="5" />
+  </g>
+
+  <!-- AirNote Signature Paper Plane -->
+  <g transform="translate(68 68) scale(14.5)" filter="url(#win-shadow)">
+    <path
+      d="M21 4L3 11.2l6.8 2.6L19.8 5.4l-7.4 10.2V20l3.4-3.1 4.2 1.8L21 4Z"
+      fill="#ffffff"
+      fill-opacity="0.22"
+      stroke="#ffffff"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Local Privacy Vault Badge (Fluent rounded-square badge) -->
+  <g filter="url(#win-shadow)">
+    <rect x="324" y="324" width="144" height="144" rx="40" fill="url(#win-badge)" />
+    <rect x="327" y="327" width="138" height="138" rx="37" stroke="#ffffff" stroke-opacity="0.42" stroke-width="5" />
+    <!-- Lock Shackle -->
+    <path
+      d="M374 388 V374 C374 361.85 383.85 352 396 352 C408.15 352 418 361.85 418 374 V388"
+      stroke="#5eead4"
+      stroke-width="10"
+      stroke-linecap="round"
+    />
+    <!-- Lock Body -->
+    <rect x="364" y="386" width="64" height="48" rx="12" fill="#ffffff" />
+    <!-- Keyhole -->
+    <circle cx="396" cy="407" r="6" fill="#065f46" />
+    <rect x="393.5" y="410" width="5" height="11" rx="2.5" fill="#065f46" />
+  </g>
+</svg>

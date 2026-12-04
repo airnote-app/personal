@@ -1,0 +1,59 @@
+import { z } from 'zod';
+
+const hexColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, '颜色格式须为 6 位十六进制色值');
+
+export const createNotebookSchema = z.object({
+  name: z.string().trim().min(1, '请输入笔记本名称').max(80, '笔记本名称不能超过 80 个字符'),
+  icon: z.string().trim().min(1).max(16).optional(),
+  color: hexColorSchema.optional(),
+  createDefaultSection: z.boolean().optional().default(true),
+});
+
+export const updateNotebookSchema = z.object({
+  name: z.string().trim().min(1, '笔记本名称不能为空').max(80).optional(),
+  icon: z.string().trim().min(1).max(16).optional(),
+  color: hexColorSchema.optional(),
+  sortOrder: z.number().int().min(0).optional(),
+});
+
+export const reorderIdsSchema = z.object({
+  orderedIds: z.array(z.string().min(1)).min(1),
+});
+
+export const createSectionSchema = z.object({
+  name: z.string().trim().min(1, '请输入分区名称').max(80, '分区名称不能超过 80 个字符'),
+  color: hexColorSchema.optional(),
+});
+
+export const updateSectionSchema = z.object({
+  name: z.string().trim().min(1, '分区名称不能为空').max(80).optional(),
+  color: hexColorSchema.optional(),
+  sortOrder: z.number().int().min(0).optional(),
+  notebookId: z.string().min(1).optional(),
+});
+
+export const createPageSchema = z.object({
+  title: z.string().max(200).optional().default(''),
+  parentPageId: z.string().min(1).nullable().optional().default(null),
+  contentJson: z.string().optional(),
+  contentText: z.string().optional(),
+});
+
+export const updatePageSchema = z.object({
+  title: z.string().max(200).optional(),
+  contentJson: z.string().optional(),
+  contentText: z.string().optional(),
+  isPinned: z.boolean().optional(),
+  isDeleted: z.boolean().optional(),
+  sectionId: z.string().min(1).optional(),
+  parentPageId: z.string().min(1).nullable().optional(),
+  sortOrder: z.number().int().min(0).optional(),
+});
+
+export const lockPasswordSchema = z
+  .string()
+  .min(4, '锁屏口令至少为 4 位')
+  .max(128, '锁屏口令不能超过 128 位');

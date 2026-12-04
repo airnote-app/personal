@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- Emerald-Teal-Cyan Liquid Crystal background (distinct from Cloud's Violet-Blue) -->
+    <linearGradient id="local-bg" x1="32" y1="24" x2="480" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d9488" />
+      <stop offset="48%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <!-- Deep crystal inner ambient shadow -->
+    <radialGradient id="local-depth" cx="80%" cy="88%" r="65%">
+      <stop offset="0%" stop-color="#064e3b" stop-opacity="0.45" />
+      <stop offset="65%" stop-color="#064e3b" stop-opacity="0" />
+    </radialGradient>
+    <!-- Top-left liquid glass specular sheen -->
+    <radialGradient id="local-sheen" cx="22%" cy="14%" r="62%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.48" />
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+    <!-- Glass rim highlight -->
+    <linearGradient id="local-rim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72" />
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#a7f3d0" stop-opacity="0.52" />
+    </linearGradient>
+    <!-- Badge glass gradient -->
+    <linearGradient id="badge-bg" x1="316" y1="316" x2="464" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" stop-opacity="0.84" />
+      <stop offset="100%" stop-color="#064e3b" stop-opacity="0.92" />
+    </linearGradient>
+    <filter id="soft-shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#022c22" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <!-- macOS Squircle Rounded Body -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#local-bg)" />
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#local-depth)" />
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#local-sheen)" />
+  <rect x="22" y="22" width="468" height="468" rx="106" stroke="url(#local-rim)" stroke-width="10" />
+
+  <!-- AirNote Signature Paper Plane (shifted slightly up-left to balance local lock badge) -->
+  <g transform="translate(56 58) scale(15.2)" filter="url(#soft-shadow)">
+    <path
+      d="M21 4L3 11.2l6.8 2.6L19.8 5.4l-7.4 10.2V20l3.4-3.1 4.2 1.8L21 4Z"
+      fill="#ffffff"
+      fill-opacity="0.20"
+      stroke="#ffffff"
+      stroke-width="2.15"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Subtle Crystal Sparkle -->
+  <path
+    d="M112 114 L117 128 L131 133 L117 138 L112 152 L107 138 L93 133 L107 128 Z"
+    fill="#ffffff"
+    fill-opacity="0.72"
+  />
+
+  <!-- Local Privacy Vault Badge (Bottom-Right) -->
+  <g filter="url(#soft-shadow)">
+    <circle cx="386" cy="386" r="68" fill="url(#badge-bg)" />
+    <circle cx="386" cy="386" r="65" stroke="#ffffff" stroke-opacity="0.45" stroke-width="5" />
+    <!-- Lock Shackle -->
+    <path
+      d="M366 378 V366 C366 354.95 374.95 346 386 346 C397.05 346 406 354.95 406 366 V378"
+      stroke="#6ee7b7"
+      stroke-width="9"
+      stroke-linecap="round"
+    />
+    <!-- Lock Body -->
+    <rect x="356" y="376" width="60" height="46" rx="12" fill="#ffffff" />
+    <!-- Keyhole -->
+    <circle cx="386" cy="396" r="5.5" fill="#065f46" />
+    <rect x="383.5" y="399" width="5" height="11" rx="2.5" fill="#065f46" />
+  </g>
+</svg>

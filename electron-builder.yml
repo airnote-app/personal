@@ -1,0 +1,39 @@
+appId: com.airnote.personal.desktop
+productName: AirNote Personal
+copyright: Copyright © 2026 AirNote
+directories:
+  buildResources: build
+  output: release
+files:
+  - dist/main/**
+  - dist/preload/**
+  - dist/renderer/**
+  - public/icon-512.png
+  - package.json
+asar: true
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  artifactName: AirNote-Personal-${version}-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+  darkModeSupport: true
+  hardenedRuntime: false
+  gatekeeperAssess: false
+dmg:
+  title: AirNote Personal
+  window:
+    width: 540
+    height: 380
+  contents:
+    - x: 140
+      y: 190
+    - x: 400
+      y: 190
+      type: link
+      path: /Applications
