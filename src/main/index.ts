@@ -144,7 +144,7 @@ if (!gotSingleInstanceLock) {
         return new Response('Forbidden', { status: 403 });
       }
 
-      const attachmentMatch = url.pathname.match(/^\/api\/attachments\/([^/]+)$/);
+      const attachmentMatch = url.pathname.match(/^\/api\/attachments\/([^/]+)(?:\/[^/]+)?$/);
       if (attachmentMatch) {
         if (privacyService.isLocked()) {
           return new Response('Locked', { status: 423 });
@@ -156,15 +156,23 @@ if (!gotSingleInstanceLock) {
         }
         const forceDownload = url.searchParams.get('download') === '1';
         const canInline = !forceDownload && file.canInline;
-        const encodedName = encodeURIComponent(file.row.filename);
+        const asciiFallback =
+          file.row.filename
+            .replace(/[^\x20-\x7e]/g, '_')
+            .replace(/["\\;]/g, '_')
+            .trim() || 'attachment';
+        const encodedName = encodeURIComponent(file.row.filename).replace(
+          /[!'()*]/g,
+          (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+        );
         return new Response(file.bytes, {
           status: 200,
           headers: {
             'Content-Type': canInline ? file.row.mime_type : 'application/octet-stream',
             'Content-Length': String(file.bytes.byteLength),
             'Content-Disposition': canInline
-              ? `inline; filename*=UTF-8''${encodedName}`
-              : `attachment; filename*=UTF-8''${encodedName}`,
+              ? `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`
+              : `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
             'X-Content-Type-Options': 'nosniff',
             'Cache-Control': 'private, max-age=3600',
           },

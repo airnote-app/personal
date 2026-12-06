@@ -175,7 +175,7 @@ export const attachmentsApi = {
   async upload(pageId: string, file: File): Promise<{ attachment: AttachmentItem }> {
     const buffer = await file.arrayBuffer();
     return ipcCall('attachments:upload', pageId, {
-      filename: file.name || 'image.png',
+      filename: file.name || (file.type?.startsWith('image/') ? 'image.png' : 'attachment'),
       mimeType: file.type || 'application/octet-stream',
       bytes: new Uint8Array(buffer),
     });
