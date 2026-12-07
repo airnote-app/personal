@@ -10,6 +10,9 @@ files:
   - dist/renderer/**
   - public/icon-512.png
   - package.json
+extraResources:
+  - from: build/airnote-macos-auth
+    to: bin/airnote-macos-auth
 asar: true
 mac:
   category: public.app-category.productivity

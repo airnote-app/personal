@@ -3,5 +3,6 @@ dist/
 release/
 build/icon.icns
 build/icon.iconset/
+build/airnote-macos-auth
 .DS_Store
 *.log

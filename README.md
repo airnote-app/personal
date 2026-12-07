@@ -14,7 +14,7 @@
 - **纯离线、免登录直达工作台**：零后端服务器、零 HTTP 端口监听，所有笔记、附件与全文索引均通过 Electron 隔离 IPC 存储在本地 `~/Library/Application Support/AirNote/`。
 - **与 AirNote-Cloud 同构的 SQLite 表结构**：复用 `notebooks / sections / pages / attachments / pages_fts`（WAL + FTS5 毫秒级中英文混合检索），支持 `.airnote` 备份归档互通。
 - **原生隐私保护体系**：
-  - 可选本地应用锁（Node 原生 `crypto.scrypt` 口令 + macOS **Touch ID** 指纹解锁）；
+  - 可选本地应用锁（Node 原生 `crypto.scrypt` 口令 + macOS **Touch ID** 指纹解锁，忘记口令时支持通过 **Touch ID / macOS 登录密码** 验证身份重置或关闭）；
   - 合盖/息屏自动锁定、闲置自动锁定、快捷键 `⌘⇧L` 一键锁定；
   - 窗口失焦防窥模糊；
   - 数据目录与数据库文件权限收紧（`0700` / `0600`）。

@@ -70,4 +70,94 @@ describe('PrivacyAndPrefsService', () => {
     expect(disabled.lockEnabled).toBe(false);
     expect(disabled.locked).toBe(false);
   });
+
+  it('supports resetting or disabling lock via macOS system authentication even when Touch ID is unavailable', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'airnote-priv-sysauth-'));
+    tempDirs.push(tmp);
+    const prefsFile = path.join(tmp, 'preferences.json');
+
+    let systemAuthShouldSucceed = false;
+    let systemAuthPromptCount = 0;
+    const mockProvider = {
+      canPromptTouchID: () => false,
+      promptTouchID: async () => {
+        throw new Error('Touch ID unavailable');
+      },
+      canPromptSystemAuth: () => true,
+      promptSystemAuth: async () => {
+        systemAuthPromptCount += 1;
+        if (!systemAuthShouldSucceed) throw new Error('Cancelled');
+      },
+    };
+
+    const service = new PrivacyAndPrefsService(prefsFile, mockProvider);
+    expect(service.getLockStatus().touchIdAvailable).toBe(false);
+    expect(service.getLockStatus().systemAuthAvailable).toBe(true);
+
+    service.enableLock('oldpass123', false);
+    service.lockNow();
+    expect(service.isLocked()).toBe(true);
+
+    // Invalid new password fails before invoking system auth
+    await expect(service.resetLockPasswordWithSystemAuth('123')).rejects.toThrow();
+    expect(systemAuthPromptCount).toBe(0);
+    expect(service.isLocked()).toBe(true);
+
+    // Cancelled system auth keeps lock intact and old password valid
+    await expect(service.resetLockPasswordWithSystemAuth('fresh999')).rejects.toThrow();
+    expect(systemAuthPromptCount).toBe(1);
+    expect(service.isLocked()).toBe(true);
+
+    // Approved system auth resets password and unlocks immediately
+    systemAuthShouldSucceed = true;
+    const resetStatus = await service.resetLockPasswordWithSystemAuth('fresh999');
+    expect(resetStatus.lockEnabled).toBe(true);
+    expect(resetStatus.locked).toBe(false);
+
+    // Reload from disk and verify new password works while old password fails
+    const reloaded = new PrivacyAndPrefsService(prefsFile, mockProvider);
+    expect(reloaded.isLocked()).toBe(true);
+    expect(() => reloaded.unlockWithPassword('oldpass123')).toThrow();
+    reloaded.unlockWithPassword('fresh999');
+    expect(reloaded.isLocked()).toBe(false);
+
+    // Disable lock via system auth while locked
+    reloaded.lockNow();
+    systemAuthShouldSucceed = false;
+    await expect(reloaded.disableLockWithSystemAuth()).rejects.toThrow();
+    expect(reloaded.isLocked()).toBe(true);
+
+    systemAuthShouldSucceed = true;
+    const disabledStatus = await reloaded.disableLockWithSystemAuth();
+    expect(disabledStatus.lockEnabled).toBe(false);
+    expect(disabledStatus.locked).toBe(false);
+
+    const afterDisable = new PrivacyAndPrefsService(prefsFile, mockProvider);
+    expect(afterDisable.getLockStatus().lockEnabled).toBe(false);
+    expect(afterDisable.isLocked()).toBe(false);
+  });
+
+  it('rejects system auth reset when neither Touch ID nor system auth is available', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'airnote-priv-nosys-'));
+    tempDirs.push(tmp);
+    const prefsFile = path.join(tmp, 'preferences.json');
+
+    const service = new PrivacyAndPrefsService(prefsFile, {
+      canPromptTouchID: () => false,
+      promptTouchID: async () => {
+        throw new Error('Unavailable');
+      },
+      canPromptSystemAuth: () => false,
+    });
+
+    expect(service.getLockStatus().systemAuthAvailable).toBe(false);
+    service.enableLock('secret123', false);
+    service.lockNow();
+
+    await expect(service.resetLockPasswordWithSystemAuth('newpass456')).rejects.toThrow(
+      '当前设备不支持系统身份验证',
+    );
+    await expect(service.disableLockWithSystemAuth()).rejects.toThrow('当前设备不支持系统身份验证');
+    expect(service.isLocked()).toBe(true);
+  });
 });

@@ -381,6 +381,28 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     open,
   );
 
+  wrapHandler(
+    'privacy:resetPasswordWithSystemAuth',
+    async (newPassword: string) => {
+      const status = await ctx.privacyService.resetLockPasswordWithSystemAuth(newPassword);
+      ctx.onPreferencesApplied(ctx.privacyService.getPreferences());
+      ctx.onLockStateChanged(status.locked);
+      return status;
+    },
+    open,
+  );
+
+  wrapHandler(
+    'privacy:disableLockWithSystemAuth',
+    async () => {
+      const status = await ctx.privacyService.disableLockWithSystemAuth();
+      ctx.onPreferencesApplied(ctx.privacyService.getPreferences());
+      ctx.onLockStateChanged(status.locked);
+      return status;
+    },
+    open,
+  );
+
   // ==================== Backup & Native Export ====================
   wrapHandler('backup:getInfo', () => ctx.backupService.getStorageInfo(), guard);
 

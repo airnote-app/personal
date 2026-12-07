@@ -36,6 +36,7 @@ const DEFAULT_LOCK: PrivacyLockStatus = {
   locked: false,
   touchIdAvailable: false,
   touchIdEnabled: true,
+  systemAuthAvailable: false,
   autoLockMinutes: 10,
   lockOnSleep: true,
   blurOnUnfocus: false,
@@ -106,6 +107,12 @@ export function App() {
           setSettingsOpen(false);
         }
         setLockStatus((prev) => ({ ...prev, locked }));
+        void privacyApi
+          .getStatus()
+          .then((fresh) => setLockStatus(fresh))
+          .catch(() => {
+            // Keep optimistic lock state
+          });
       }),
       window.airnote.onSystemThemeChanged((resolved) => {
         setSystemTheme(resolved);
@@ -185,6 +192,15 @@ export function App() {
     setLockStatus(next);
   };
 
+  const handleLockStatusChanged = useCallback((next: PrivacyLockStatus) => {
+    setLockStatus(next);
+    setPrefs((prev) => ({
+      ...prev,
+      lockEnabled: next.lockEnabled,
+      touchIdEnabled: next.touchIdEnabled,
+    }));
+  }, []);
+
   const handleSelectSearchPage = async (page: SearchResultItem) => {
     await workspace.jumpToPage(page.notebookId, page.sectionId, page.id);
   };
@@ -242,9 +258,15 @@ export function App() {
       ) : lockStatus.locked ? (
         <LockScreenOverlay
           lockStatus={lockStatus}
-          onUnlocked={(next) => {
+          onStatusRefreshed={setLockStatus}
+          onUnlocked={(next, message) => {
             setLockStatus(next);
-            showToast('✦ 已解锁 AirNote');
+            setPrefs((prev) => ({
+              ...prev,
+              lockEnabled: next.lockEnabled,
+              touchIdEnabled: next.touchIdEnabled,
+            }));
+            showToast(message || '✦ 已解锁 AirNote');
           }}
         />
       ) : workspace.loading ? (
@@ -284,14 +306,7 @@ export function App() {
           lockStatus={lockStatus}
           appInfo={appInfo}
           onUpdatePrefs={handleUpdatePrefs}
-          onLockStatusChanged={(next) => {
-            setLockStatus(next);
-            setPrefs((prev) => ({
-              ...prev,
-              lockEnabled: next.lockEnabled,
-              touchIdEnabled: next.touchIdEnabled,
-            }));
-          }}
+          onLockStatusChanged={handleLockStatusChanged}
           onDataImported={() => workspace.reloadAll()}
           onClose={() => setSettingsOpen(false)}
           onToast={showToast}

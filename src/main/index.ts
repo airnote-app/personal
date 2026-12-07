@@ -13,7 +13,6 @@ import {
   protocol,
   session,
   shell,
-  systemPreferences,
 } from 'electron';
 import { LOCAL_USER_ID, type DesktopPreferences } from '../shared/types.js';
 import { initDatabase } from './db/client.js';
@@ -21,6 +20,7 @@ import { createScopedDb } from './db/scoped.js';
 import { registerIpcHandlers } from './ipc/register-handlers.js';
 import { AttachmentService } from './services/attachment-service.js';
 import { BackupService } from './services/backup-service.js';
+import { createMacOsSystemAuthProvider } from './services/macos-auth.js';
 import { PrivacyAndPrefsService } from './services/privacy-service.js';
 import { SqliteFts5SearchService } from './services/search-service.js';
 
@@ -117,13 +117,7 @@ if (!gotSingleInstanceLock) {
     const searchService = new SqliteFts5SearchService(db);
     const attachmentService = new AttachmentService(db, uploadsDir, LOCAL_USER_ID);
     const backupService = new BackupService(db, dataDir, dbPath, uploadsDir, backupsDir);
-    const privacyService = new PrivacyAndPrefsService(prefsPath, {
-      canPromptTouchID: () =>
-        process.platform === 'darwin' &&
-        typeof systemPreferences.canPromptTouchID === 'function' &&
-        systemPreferences.canPromptTouchID(),
-      promptTouchID: (reason: string) => systemPreferences.promptTouchID(reason),
-    });
+    const privacyService = new PrivacyAndPrefsService(prefsPath, createMacOsSystemAuthProvider());
 
     // Create a daily auto snapshot if none exists within the last 24h
     const existingSnapshots = backupService.listSnapshots();

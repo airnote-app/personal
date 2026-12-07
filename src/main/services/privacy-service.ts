@@ -26,6 +26,8 @@ const DEFAULT_PREFERENCES: StoredPreferences = {
 export interface TouchIdProvider {
   canPromptTouchID(): boolean;
   promptTouchID(reason: string): Promise<void>;
+  canPromptSystemAuth?: () => boolean;
+  promptSystemAuth?: (reason: string) => Promise<void>;
 }
 
 export class PrivacyAndPrefsService {
@@ -107,12 +109,38 @@ export class PrivacyAndPrefsService {
     return this.getPreferences();
   }
 
+  private canUseSystemAuth(): boolean {
+    if (typeof this.touchIdProvider.canPromptSystemAuth === 'function') {
+      return this.touchIdProvider.canPromptSystemAuth();
+    }
+    return this.touchIdProvider.canPromptTouchID();
+  }
+
+  private async verifySystemAuth(reason: string): Promise<void> {
+    if (!this.canUseSystemAuth()) {
+      throw new ServiceError(400, 'SYSTEM_AUTH_UNAVAILABLE', '当前设备不支持系统身份验证');
+    }
+    try {
+      if (typeof this.touchIdProvider.promptSystemAuth === 'function') {
+        await this.touchIdProvider.promptSystemAuth(reason);
+      } else {
+        await this.touchIdProvider.promptTouchID(reason);
+      }
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        throw err;
+      }
+      throw new ServiceError(401, 'SYSTEM_AUTH_CANCELLED', '系统身份验证未通过或已取消');
+    }
+  }
+
   getLockStatus(): PrivacyLockStatus {
     return {
       lockEnabled: Boolean(this.prefs.lockEnabled && this.prefs.lockHashHex),
       locked: this.locked,
       touchIdAvailable: this.touchIdProvider.canPromptTouchID(),
       touchIdEnabled: this.prefs.touchIdEnabled,
+      systemAuthAvailable: this.canUseSystemAuth(),
       autoLockMinutes: this.prefs.autoLockMinutes,
       lockOnSleep: this.prefs.lockOnSleep,
       blurOnUnfocus: this.prefs.blurOnUnfocus,
@@ -204,5 +232,43 @@ export class PrivacyAndPrefsService {
     } catch {
       throw new ServiceError(401, 'TOUCH_ID_CANCELLED', 'Touch ID 验证未通过或已取消');
     }
+  }
+
+  async resetLockPasswordWithSystemAuth(newPassword: string): Promise<PrivacyLockStatus> {
+    if (!this.prefs.lockEnabled || !this.prefs.lockSaltHex || !this.prefs.lockHashHex) {
+      throw new ServiceError(400, 'LOCK_NOT_ENABLED', '尚未启用本地应用锁');
+    }
+    const parsed = lockPasswordSchema.safeParse(newPassword);
+    if (!parsed.success) {
+      throw new ServiceError(400, 'INVALID_PASSWORD', parsed.error.issues[0]?.message || '口令格式无效');
+    }
+
+    await this.verifySystemAuth('验证系统身份以重置 AirNote 锁屏口令');
+
+    const { saltHex, hashHex } = hashLockPassword(parsed.data);
+    this.prefs.lockEnabled = true;
+    this.prefs.lockSaltHex = saltHex;
+    this.prefs.lockHashHex = hashHex;
+    this.locked = false;
+    this.saveToDisk();
+    return this.getLockStatus();
+  }
+
+  async disableLockWithSystemAuth(): Promise<PrivacyLockStatus> {
+    if (!this.prefs.lockEnabled || !this.prefs.lockSaltHex || !this.prefs.lockHashHex) {
+      this.prefs.lockEnabled = false;
+      this.locked = false;
+      this.saveToDisk();
+      return this.getLockStatus();
+    }
+
+    await this.verifySystemAuth('验证系统身份以关闭 AirNote 应用锁');
+
+    this.prefs.lockEnabled = false;
+    delete this.prefs.lockSaltHex;
+    delete this.prefs.lockHashHex;
+    this.locked = false;
+    this.saveToDisk();
+    return this.getLockStatus();
   }
 }

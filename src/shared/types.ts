@@ -124,6 +124,7 @@ export interface PrivacyLockStatus {
   locked: boolean;
   touchIdAvailable: boolean;
   touchIdEnabled: boolean;
+  systemAuthAvailable: boolean;
   autoLockMinutes: number;
   lockOnSleep: boolean;
   blurOnUnfocus: boolean;

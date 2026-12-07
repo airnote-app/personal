@@ -212,6 +212,12 @@ export const privacyApi = {
   unlockWithTouchId(): Promise<PrivacyLockStatus> {
     return ipcCall('privacy:unlockWithTouchId');
   },
+  resetPasswordWithSystemAuth(newPassword: string): Promise<PrivacyLockStatus> {
+    return ipcCall('privacy:resetPasswordWithSystemAuth', newPassword);
+  },
+  disableLockWithSystemAuth(): Promise<PrivacyLockStatus> {
+    return ipcCall('privacy:disableLockWithSystemAuth');
+  },
 };
 
 export const backupApi = {

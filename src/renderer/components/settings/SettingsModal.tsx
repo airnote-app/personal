@@ -78,6 +78,7 @@ export function SettingsModal({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [privacyAction, setPrivacyAction] = useState<'none' | 'enable' | 'change' | 'disable'>('none');
+  const [useSystemAuthReset, setUseSystemAuthReset] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const [privacyError, setPrivacyError] = useState<string | null>(null);
 
@@ -110,8 +111,15 @@ export function SettingsModal({
   useEffect(() => {
     if (tab === 'data') {
       void loadStorageInfo();
+    } else if (tab === 'privacy') {
+      void privacyApi
+        .getStatus()
+        .then((fresh) => onLockStatusChanged(fresh))
+        .catch(() => {
+          // Keep current lock status
+        });
     }
-  }, [tab, loadStorageInfo]);
+  }, [tab, loadStorageInfo, onLockStatusChanged]);
 
   const handleEnableLock = async (e: FormEvent) => {
     e.preventDefault();
@@ -126,7 +134,10 @@ export function SettingsModal({
     }
     setPrivacyBusy(true);
     try {
-      const next = await privacyApi.enableLock(newPassword, lockStatus.touchIdAvailable);
+      const next = await privacyApi.enableLock(
+        newPassword,
+        lockStatus.touchIdAvailable ? true : prefs.touchIdEnabled,
+      );
       onLockStatusChanged(next);
       setNewPassword('');
       setConfirmPassword('');
@@ -152,13 +163,16 @@ export function SettingsModal({
     }
     setPrivacyBusy(true);
     try {
-      const next = await privacyApi.changePassword(currentPassword, newPassword);
+      const next = useSystemAuthReset
+        ? await privacyApi.resetPasswordWithSystemAuth(newPassword)
+        : await privacyApi.changePassword(currentPassword, newPassword);
       onLockStatusChanged(next);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setUseSystemAuthReset(false);
       setPrivacyAction('none');
-      onToast('锁屏口令已更新');
+      onToast(useSystemAuthReset ? '已通过系统身份验证重置锁屏口令' : '锁屏口令已更新');
     } catch (err) {
       setPrivacyError(err instanceof ApiError ? err.message : '修改口令失败');
     } finally {
@@ -178,6 +192,23 @@ export function SettingsModal({
       onToast('已关闭本地应用锁');
     } catch (err) {
       setPrivacyError(err instanceof ApiError ? err.message : '关闭失败');
+    } finally {
+      setPrivacyBusy(false);
+    }
+  };
+
+  const handleDisableLockWithSystemAuth = async () => {
+    setPrivacyError(null);
+    setPrivacyBusy(true);
+    try {
+      const next = await privacyApi.disableLockWithSystemAuth();
+      onLockStatusChanged(next);
+      setCurrentPassword('');
+      setUseSystemAuthReset(false);
+      setPrivacyAction('none');
+      onToast('已通过系统身份验证关闭本地应用锁');
+    } catch (err) {
+      setPrivacyError(err instanceof ApiError ? err.message : '系统身份验证未通过');
     } finally {
       setPrivacyBusy(false);
     }
@@ -470,6 +501,7 @@ export function SettingsModal({
                             type="button"
                             onClick={() => {
                               setPrivacyError(null);
+                              setUseSystemAuthReset(false);
                               setPrivacyAction(privacyAction === 'change' ? 'none' : 'change');
                             }}
                             className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill cursor-pointer"
@@ -481,6 +513,7 @@ export function SettingsModal({
                             type="button"
                             onClick={() => {
                               setPrivacyError(null);
+                              setUseSystemAuthReset(false);
                               setPrivacyAction(privacyAction === 'disable' ? 'none' : 'disable');
                             }}
                             className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-500 crystal-pill cursor-pointer"
@@ -531,13 +564,31 @@ export function SettingsModal({
 
                   {privacyAction === 'change' && (
                     <form onSubmit={(e) => void handleChangePassword(e)} className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <input
-                        type="password"
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        placeholder="当前锁屏口令"
-                        className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
-                      />
+                      {!useSystemAuthReset ? (
+                        <input
+                          type="password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          placeholder="当前锁屏口令"
+                          className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
+                        />
+                      ) : (
+                        <div
+                          className="px-3 py-2 rounded-xl text-xs flex items-center gap-2 border"
+                          style={{
+                            borderColor: 'var(--border-subtle)',
+                            background: 'var(--surface-card)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                          <span>
+                            提交后将通过{' '}
+                            {lockStatus.touchIdAvailable ? 'Touch ID 或 macOS 登录密码' : 'macOS 登录密码'}{' '}
+                            验证本机身份并重置口令
+                          </span>
+                        </div>
+                      )}
                       <input
                         type="password"
                         value={newPassword}
@@ -553,22 +604,51 @@ export function SettingsModal({
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       {privacyError && <div className="text-xs text-rose-500">{privacyError}</div>}
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPrivacyAction('none')}
-                          className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={privacyBusy}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
-                        >
-                          更新口令
-                        </button>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        {lockStatus.systemAuthAvailable ? (
+                          <button
+                            type="button"
+                            disabled={privacyBusy}
+                            onClick={() => {
+                              setPrivacyError(null);
+                              setUseSystemAuthReset((prev) => !prev);
+                            }}
+                            className="text-xs font-medium hover:underline cursor-pointer"
+                            style={{ color: 'var(--accent-primary)' }}
+                          >
+                            {useSystemAuthReset
+                              ? '改用当前口令验证'
+                              : '忘记当前口令？用系统身份验证'}
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUseSystemAuthReset(false);
+                              setPrivacyAction('none');
+                            }}
+                            className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={privacyBusy}
+                            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
+                          >
+                            {privacyBusy
+                              ? useSystemAuthReset
+                                ? '等待系统验证...'
+                                : '更新中...'
+                              : useSystemAuthReset
+                                ? '验证身份并重置'
+                                : '更新口令'}
+                          </button>
+                        </div>
                       </div>
                     </form>
                   )}
@@ -583,53 +663,81 @@ export function SettingsModal({
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       {privacyError && <div className="text-xs text-rose-500">{privacyError}</div>}
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPrivacyAction('none')}
-                          className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={privacyBusy}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-500 cursor-pointer"
-                        >
-                          确认关闭
-                        </button>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        {lockStatus.systemAuthAvailable ? (
+                          <button
+                            type="button"
+                            disabled={privacyBusy}
+                            onClick={() => void handleDisableLockWithSystemAuth()}
+                            className="text-xs font-medium hover:underline cursor-pointer"
+                            style={{ color: 'var(--accent-primary)' }}
+                          >
+                            忘记口令？用系统身份验证关闭
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPrivacyAction('none')}
+                            className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={privacyBusy}
+                            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-500 cursor-pointer"
+                          >
+                            确认关闭
+                          </button>
+                        </div>
                       </div>
                     </form>
                   )}
                 </section>
 
                 <section className="space-y-3">
-                  {lockStatus.touchIdAvailable && (
-                    <label
-                      className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
-                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Fingerprint className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                        <div>
-                          <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                            允许使用 Touch ID 解锁
-                          </div>
-                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                            锁屏界面可直接通过 macOS 指纹验证解锁
-                          </div>
+                  <label
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border ${
+                      lockStatus.touchIdAvailable ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'
+                    }`}
+                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
+                  >
+                    <div className="flex items-center gap-3 pr-3">
+                      <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                      <div>
+                        <div className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                          <span>允许使用 Touch ID 解锁</span>
+                          {!lockStatus.touchIdAvailable && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                              style={{
+                                background: 'var(--surface-card)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              当前不可用
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          {lockStatus.touchIdAvailable
+                            ? '锁屏界面可直接通过 macOS 指纹验证解锁'
+                            : '未检测到可用的触控 ID（合盖外接显示器、无触控 ID 键盘或未在系统设置中开启时不可用）'}
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
-                        checked={prefs.touchIdEnabled}
-                        disabled={!lockStatus.lockEnabled}
-                        onChange={(e) => void onUpdatePrefs({ touchIdEnabled: e.target.checked })}
-                        className="w-4 h-4 accent-indigo-500"
-                      />
-                    </label>
-                  )}
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={lockStatus.touchIdAvailable && prefs.touchIdEnabled}
+                      disabled={!lockStatus.lockEnabled || !lockStatus.touchIdAvailable}
+                      onChange={(e) => void onUpdatePrefs({ touchIdEnabled: e.target.checked })}
+                      className="w-4 h-4 accent-indigo-500 shrink-0"
+                    />
+                  </label>
 
                   <label
                     className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
