@@ -1,4 +1,5 @@
 export const LOCAL_USER_ID = 'local';
+export const CLEAR_ALL_DATA_CONFIRM_PHRASE = '清除全部数据';
 
 export const GEM_COLORS = [
   '#6366F1', // 星海靛
@@ -142,8 +143,15 @@ export interface BackupStorageInfo {
   uploadsSizeBytes: number;
   notebookCount: number;
   pageCount: number;
+  trashPageCount: number;
   attachmentCount: number;
   snapshots: SnapshotItem[];
+}
+
+export interface ClearAllLocalDataResult {
+  ok: true;
+  preferences: DesktopPreferences;
+  lockStatus: PrivacyLockStatus;
 }
 
 export interface ImportArchiveResult {

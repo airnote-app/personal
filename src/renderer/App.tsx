@@ -5,7 +5,7 @@ import type {
   PrivacyLockStatus,
   SearchResultItem,
 } from '@shared/types';
-import { privacyApi, systemApi } from '@renderer/api/client';
+import { backupApi, privacyApi, systemApi } from '@renderer/api/client';
 import { BrandLogo } from '@renderer/components/BrandLogo';
 import { DesktopWorkspace } from '@renderer/components/desktop/DesktopWorkspace';
 import { LockScreenOverlay } from '@renderer/components/privacy/LockScreenOverlay';
@@ -205,6 +205,25 @@ export function App() {
     await workspace.jumpToPage(page.notebookId, page.sectionId, page.id);
   };
 
+  const handleClearAllData = useCallback(
+    async (confirmPhrase: string, lockPassword?: string) => {
+      workspace.discardPendingDraft();
+      const result = await backupApi.clearAllData(confirmPhrase, lockPassword);
+      try {
+        window.localStorage.clear();
+      } catch {
+        // Ignore storage errors
+      }
+      setPrefs(result.preferences);
+      setLockStatus(result.lockStatus);
+      setSearchOpen(false);
+      setSettingsOpen(false);
+      await workspace.reloadAll();
+      showToast('已彻底清除全部本地数据并恢复初始状态');
+    },
+    [workspace, showToast],
+  );
+
   const resolvedTheme: 'light' | 'dark' =
     prefs.theme === 'system' ? systemTheme : prefs.theme;
   const rootClass = `airnote-root theme-${resolvedTheme} ${prefs.softGlow ? 'glow-soft' : ''}`;
@@ -308,6 +327,7 @@ export function App() {
           onUpdatePrefs={handleUpdatePrefs}
           onLockStatusChanged={handleLockStatusChanged}
           onDataImported={() => workspace.reloadAll()}
+          onClearAllData={handleClearAllData}
           onClose={() => setSettingsOpen(false)}
           onToast={showToast}
         />

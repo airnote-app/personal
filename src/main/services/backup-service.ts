@@ -7,6 +7,7 @@ import {
   type ImportArchiveResult,
   type SnapshotItem,
 } from '../../shared/types.js';
+import { ensureLocalUserAndSeed } from '../db/client.js';
 import { ensureUserUploadDir } from '../db/scoped.js';
 import { ServiceError } from './attachment-service.js';
 import {
@@ -35,6 +36,21 @@ function dirSizeBytes(dirPath: string): number {
   return total;
 }
 
+function clearDirectoryContents(dirPath: string): void {
+  const resolved = path.resolve(dirPath);
+  if (fs.existsSync(resolved)) {
+    for (const entry of fs.readdirSync(resolved)) {
+      fs.rmSync(path.join(resolved, entry), { recursive: true, force: true });
+    }
+  }
+  fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
+  try {
+    fs.chmodSync(resolved, 0o700);
+  } catch {
+    // Ignore on non-POSIX filesystems
+  }
+}
+
 export class BackupService {
   constructor(
     private readonly db: DatabaseSync,
@@ -56,6 +72,9 @@ export class BackupService {
     const pageRow = this.db
       .prepare('SELECT COUNT(*) AS cnt FROM pages WHERE user_id = ? AND is_deleted = 0')
       .get(LOCAL_USER_ID) as { cnt: number };
+    const trashPageRow = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM pages WHERE user_id = ? AND is_deleted = 1')
+      .get(LOCAL_USER_ID) as { cnt: number };
     const attRow = this.db
       .prepare('SELECT COUNT(*) AS cnt FROM attachments WHERE user_id = ?')
       .get(LOCAL_USER_ID) as { cnt: number };
@@ -66,6 +85,7 @@ export class BackupService {
       uploadsSizeBytes,
       notebookCount: Number(nbRow.cnt || 0),
       pageCount: Number(pageRow.cnt || 0),
+      trashPageCount: Number(trashPageRow.cnt || 0),
       attachmentCount: Number(attRow.cnt || 0),
       snapshots: this.listSnapshots(),
     };
@@ -345,5 +365,36 @@ export class BackupService {
         attachments: importedAttachments,
       },
     };
+  }
+
+  /**
+   * 永久清除全部本地笔记、附件、全文索引与本地快照，并重建全新初始状态。
+   */
+  clearAllLocalData(): void {
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec('DELETE FROM pages_fts;');
+      this.db.exec('DELETE FROM attachments;');
+      this.db.exec('DELETE FROM pages;');
+      this.db.exec('DELETE FROM sections;');
+      this.db.exec('DELETE FROM notebooks;');
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    if (this.dbPath !== ':memory:') {
+      try {
+        this.db.exec('VACUUM;');
+        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch {
+        // Best-effort space reclamation
+      }
+    }
+
+    clearDirectoryContents(this.uploadsDir);
+    clearDirectoryContents(this.backupsDir);
+    ensureLocalUserAndSeed(this.db);
   }
 }

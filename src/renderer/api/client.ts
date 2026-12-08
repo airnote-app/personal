@@ -1,6 +1,7 @@
 import type {
   AttachmentItem,
   BackupStorageInfo,
+  ClearAllLocalDataResult,
   DesktopAppInfo,
   DesktopPreferences,
   ImportArchiveResult,
@@ -247,6 +248,9 @@ export const backupApi = {
   },
   openDataDir(): Promise<{ ok: true }> {
     return ipcCall('backup:openDataDir');
+  },
+  clearAllData(confirmPhrase: string, lockPassword?: string): Promise<ClearAllLocalDataResult> {
+    return ipcCall('backup:clearAllData', confirmPhrase, lockPassword);
   },
   exportMarkdown(defaultFilename: string, markdownContent: string): Promise<{ exported: boolean; filePath?: string }> {
     return ipcCall('backup:exportMarkdown', defaultFilename, markdownContent);

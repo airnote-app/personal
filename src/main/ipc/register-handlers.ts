@@ -9,7 +9,9 @@ import {
   shell,
 } from 'electron';
 import {
+  CLEAR_ALL_DATA_CONFIRM_PHRASE,
   LOCAL_USER_ID,
+  type ClearAllLocalDataResult,
   type DesktopAppInfo,
   type DesktopPreferences,
 } from '../../shared/types.js';
@@ -486,6 +488,30 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     async () => {
       await shell.openPath(ctx.dataDir);
       return { ok: true as const };
+    },
+    guard,
+  );
+
+  wrapHandler(
+    'backup:clearAllData',
+    (confirmPhrase: string, lockPassword?: string): ClearAllLocalDataResult => {
+      if (typeof confirmPhrase !== 'string' || confirmPhrase.trim() !== CLEAR_ALL_DATA_CONFIRM_PHRASE) {
+        throw new ServiceError(
+          400,
+          'INVALID_CONFIRMATION',
+          `请输入“${CLEAR_ALL_DATA_CONFIRM_PHRASE}”以确认此危险操作`,
+        );
+      }
+      ctx.privacyService.verifyCurrentPassword(lockPassword);
+      ctx.backupService.clearAllLocalData();
+      const { preferences, lockStatus } = ctx.privacyService.resetToDefaults();
+      ctx.onPreferencesApplied(preferences);
+      ctx.onLockStateChanged(lockStatus.locked);
+      return {
+        ok: true,
+        preferences,
+        lockStatus,
+      };
     },
     guard,
   );

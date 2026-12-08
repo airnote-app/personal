@@ -1,5 +1,6 @@
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   Check,
   Database,
@@ -18,15 +19,17 @@ import {
   Shield,
   Sparkles,
   Sun,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import type {
-  BackupStorageInfo,
-  DesktopAppInfo,
-  DesktopPreferences,
-  PrivacyLockStatus,
-  ThemePreference,
+import {
+  CLEAR_ALL_DATA_CONFIRM_PHRASE,
+  type BackupStorageInfo,
+  type DesktopAppInfo,
+  type DesktopPreferences,
+  type PrivacyLockStatus,
+  type ThemePreference,
 } from '@shared/types';
 import { ApiError, backupApi, privacyApi } from '@renderer/api/client';
 import { BrandLogo } from '@renderer/components/BrandLogo';
@@ -41,6 +44,7 @@ interface SettingsModalProps {
   onUpdatePrefs: (patch: Partial<DesktopPreferences>, evt?: MouseEvent) => Promise<void>;
   onLockStatusChanged: (status: PrivacyLockStatus) => void;
   onDataImported: () => Promise<void>;
+  onClearAllData: (confirmPhrase: string, lockPassword?: string) => Promise<void>;
   onClose: () => void;
   onToast: (message: string) => void;
 }
@@ -68,6 +72,7 @@ export function SettingsModal({
   onUpdatePrefs,
   onLockStatusChanged,
   onDataImported,
+  onClearAllData,
   onClose,
   onToast,
 }: SettingsModalProps) {
@@ -95,6 +100,11 @@ export function SettingsModal({
   const [importPassword, setImportPassword] = useState('');
   const [importing, setImporting] = useState(false);
   const [creatingSnapshot, setCreatingSnapshot] = useState(false);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [clearConfirmInput, setClearConfirmInput] = useState('');
+  const [clearLockPassword, setClearLockPassword] = useState('');
+  const [clearError, setClearError] = useState<string | null>(null);
+  const [clearingAll, setClearingAll] = useState(false);
 
   const loadStorageInfo = useCallback(async () => {
     setLoadingStorage(true);
@@ -120,6 +130,21 @@ export function SettingsModal({
         });
     }
   }, [tab, loadStorageInfo, onLockStatusChanged]);
+
+  useEffect(() => {
+    if (!clearModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!clearingAll) {
+          setClearModalOpen(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [clearModalOpen, clearingAll]);
 
   const handleEnableLock = async (e: FormEvent) => {
     e.preventDefault();
@@ -288,6 +313,45 @@ export function SettingsModal({
       onToast(err instanceof ApiError ? err.message : '创建快照失败');
     } finally {
       setCreatingSnapshot(false);
+    }
+  };
+
+  const openClearAllModal = () => {
+    setClearConfirmInput('');
+    setClearLockPassword('');
+    setClearError(null);
+    setClearModalOpen(true);
+    void loadStorageInfo();
+  };
+
+  const closeClearAllModal = () => {
+    if (clearingAll) return;
+    setClearModalOpen(false);
+    setClearConfirmInput('');
+    setClearLockPassword('');
+    setClearError(null);
+  };
+
+  const canSubmitClearAll =
+    clearConfirmInput.trim() === CLEAR_ALL_DATA_CONFIRM_PHRASE &&
+    (!lockStatus.lockEnabled || clearLockPassword.length > 0) &&
+    !clearingAll;
+
+  const handleConfirmClearAll = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!canSubmitClearAll) return;
+    setClearError(null);
+    setClearingAll(true);
+    try {
+      await onClearAllData(
+        clearConfirmInput.trim(),
+        lockStatus.lockEnabled ? clearLockPassword : undefined,
+      );
+      setClearModalOpen(false);
+    } catch (err) {
+      setClearError(err instanceof ApiError ? err.message : '清除本地数据失败，请重试');
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -986,6 +1050,38 @@ export function SettingsModal({
                     )}
                   </div>
                 </section>
+
+                {/* Danger Zone: Clear All Local Data */}
+                <section
+                  className="p-4 rounded-2xl border space-y-3"
+                  style={{
+                    borderColor: 'rgba(244, 63, 94, 0.38)',
+                    background: 'rgba(244, 63, 94, 0.06)',
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-bold text-rose-500">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>危险操作 · 清除全部本地数据</span>
+                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
+                          不可恢复
+                        </span>
+                      </div>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        彻底销毁本机全部笔记本、分区、页面（含回收站）、本地图片附件、全部历史快照以及应用锁与偏好设置，并将 AirNote 恢复为全新初始状态。
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openClearAllModal}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      清除全部本地数据
+                    </button>
+                  </div>
+                </section>
               </>
             )}
 
@@ -1082,6 +1178,220 @@ export function SettingsModal({
           </div>
         </div>
       </div>
+
+      {/* High-Risk Confirmation Modal for Clearing All Local Data */}
+      {clearModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 modal-backdrop"
+          onClick={(e) => {
+            e.stopPropagation();
+            closeClearAllModal();
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="clear-all-data-title"
+            aria-describedby="clear-all-data-desc"
+            className="crystal-card rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl animate-crystal border-2"
+            style={{ borderColor: 'rgba(244, 63, 94, 0.55)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Prominent Danger Header */}
+            <div
+              className="px-6 py-4 flex items-center justify-between border-b"
+              style={{
+                borderColor: 'rgba(244, 63, 94, 0.28)',
+                background: 'linear-gradient(135deg, rgba(225, 29, 72, 0.16), rgba(244, 63, 94, 0.08))',
+              }}
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 id="clear-all-data-title" className="text-base font-bold text-rose-500">
+                    极高风险：永久清除全部本地数据
+                  </h4>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    请仔细确认后果后再执行此操作
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={clearingAll}
+                onClick={closeClearAllModal}
+                className="w-8 h-8 rounded-xl flex items-center justify-center hover:opacity-80 cursor-pointer disabled:opacity-40"
+                style={{ color: 'var(--text-secondary)' }}
+                aria-label="取消清除"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleConfirmClearAll(e)} className="p-6 space-y-4">
+              {/* Red Warning Banner */}
+              <div
+                id="clear-all-data-desc"
+                className="p-3.5 rounded-2xl border text-xs leading-relaxed space-y-1.5"
+                style={{
+                  borderColor: 'rgba(244, 63, 94, 0.45)',
+                  background: 'rgba(244, 63, 94, 0.1)',
+                }}
+              >
+                <div className="font-bold text-rose-500 flex items-center gap-1.5 text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>此操作无法撤销，数据一旦清除将永久丢失且不可找回！</span>
+                </div>
+                <p style={{ color: 'var(--text-primary)' }}>
+                  AirNote 单机版为纯离线软件，不会在云端保存任何副本。继续执行将立即永久擦除以下全部本地内容：
+                </p>
+              </div>
+
+              {/* Impact Checklist */}
+              <ul
+                className="p-3.5 rounded-2xl border space-y-2 text-xs"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--surface-soft)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <li className="flex items-start gap-2">
+                  <span className="text-rose-500 font-bold">•</span>
+                  <span>
+                    <strong>全部笔记本与页面：</strong>
+                    {storageInfo
+                      ? `${storageInfo.notebookCount} 个笔记本、${storageInfo.pageCount} 篇页面${
+                          storageInfo.trashPageCount > 0 ? `（另含回收站 ${storageInfo.trashPageCount} 篇）` : ''
+                        }`
+                      : '当前所有笔记与回收站内容'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-rose-500 font-bold">•</span>
+                  <span>
+                    <strong>全部本地附件与图片：</strong>
+                    {storageInfo
+                      ? `${storageInfo.attachmentCount} 个文件（共 ${formatBytes(storageInfo.uploadsSizeBytes)}）`
+                      : '所有已插入的图片与附件文件'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-rose-500 font-bold">•</span>
+                  <span>
+                    <strong>全部本地历史快照：</strong>
+                    {storageInfo
+                      ? `${storageInfo.snapshots.length} 份 SQLite 自动/手动快照也将被一并删除`
+                      : '所有自动及手动 SQLite 备份快照'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-rose-500 font-bold">•</span>
+                  <span>
+                    <strong>应用锁与偏好设置：</strong>
+                    关闭本地应用锁并重置主题、快捷键等全部设置为出厂默认
+                  </span>
+                </li>
+              </ul>
+
+              {/* Quick Export Backup Reminder */}
+              <div
+                className="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  background: 'var(--surface-card)',
+                }}
+              >
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  还没备份？强烈建议在清除前先导出 <code className="font-mono">.airnote</code> 备份包
+                </span>
+                <button
+                  type="button"
+                  disabled={exporting || clearingAll}
+                  onClick={() => void handleExportArchive()}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer shrink-0"
+                  style={{ color: 'var(--accent-primary)' }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {exporting ? '导出中...' : '先导出备份'}
+                </button>
+              </div>
+
+              {/* Lock Password Verification if Enabled */}
+              {lockStatus.lockEnabled && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    验证当前锁屏口令
+                  </label>
+                  <input
+                    type="password"
+                    value={clearLockPassword}
+                    onChange={(e) => {
+                      setClearLockPassword(e.target.value);
+                      if (clearError) setClearError(null);
+                    }}
+                    placeholder="请输入当前本地应用锁口令"
+                    disabled={clearingAll}
+                    className="w-full px-3.5 py-2.5 rounded-xl text-sm crystal-input outline-none"
+                  />
+                </div>
+              )}
+
+              {/* Typed Confirmation Phrase */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  为防止误操作，请手动输入{' '}
+                  <code className="px-1.5 py-0.5 rounded-md font-mono font-bold text-rose-500 bg-rose-500/12 border border-rose-500/30 select-all">
+                    {CLEAR_ALL_DATA_CONFIRM_PHRASE}
+                  </code>{' '}
+                  以确认：
+                </label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={clearConfirmInput}
+                  onChange={(e) => {
+                    setClearConfirmInput(e.target.value);
+                    if (clearError) setClearError(null);
+                  }}
+                  placeholder={`请输入「${CLEAR_ALL_DATA_CONFIRM_PHRASE}」`}
+                  disabled={clearingAll}
+                  className="w-full px-3.5 py-2.5 rounded-xl text-sm crystal-input outline-none"
+                />
+              </div>
+
+              {clearError && (
+                <div className="px-3 py-2 rounded-xl text-xs font-medium text-rose-500 bg-rose-500/10 border border-rose-500/30">
+                  {clearError}
+                </div>
+              )}
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={clearingAll}
+                  onClick={closeClearAllModal}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold crystal-pill cursor-pointer disabled:opacity-40"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  取消（保留数据）
+                </button>
+                <button
+                  type="submit"
+                  disabled={!canSubmitClearAll}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {clearingAll ? '正在彻底清除...' : '确认永久清除全部数据'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

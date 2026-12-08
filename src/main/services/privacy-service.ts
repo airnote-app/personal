@@ -271,4 +271,27 @@ export class PrivacyAndPrefsService {
     this.saveToDisk();
     return this.getLockStatus();
   }
+
+  verifyCurrentPassword(password?: string): void {
+    if (!this.prefs.lockEnabled || !this.prefs.lockSaltHex || !this.prefs.lockHashHex) {
+      return;
+    }
+    if (!password || !verifyLockPassword(password, this.prefs.lockSaltHex, this.prefs.lockHashHex)) {
+      throw new ServiceError(401, 'INVALID_PASSWORD', '当前锁屏口令不正确，无法执行清除操作');
+    }
+  }
+
+  resetToDefaults(): { preferences: DesktopPreferences; lockStatus: PrivacyLockStatus } {
+    this.prefs = { ...DEFAULT_PREFERENCES };
+    this.locked = false;
+    try {
+      fs.rmSync(this.prefsFilePath, { force: true });
+    } catch {
+      // Ignore file removal errors
+    }
+    return {
+      preferences: this.getPreferences(),
+      lockStatus: this.getLockStatus(),
+    };
+  }
 }

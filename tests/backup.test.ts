@@ -8,6 +8,7 @@ import { createScopedDb } from '../src/main/db/scoped.js';
 import { AttachmentService } from '../src/main/services/attachment-service.js';
 import { isPasswordProtectedArchive } from '../src/main/services/backup-archive.js';
 import { BackupService } from '../src/main/services/backup-service.js';
+import { SqliteFts5SearchService } from '../src/main/services/search-service.js';
 
 const tempDirs: string[] = [];
 
@@ -79,5 +80,66 @@ describe('BackupService (.airnote encrypted archive & WAL snapshots)', () => {
 
     db1.close();
     db2.close();
+  });
+
+  it('completely clears notebooks, pages, trash, FTS index, uploads, and snapshots on clearAllLocalData', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'airnote-wipe-'));
+    tempDirs.push(tmp);
+
+    const dbPath = path.join(tmp, 'airnote.db');
+    const uploadsDir = path.join(tmp, 'uploads');
+    const backupsDir = path.join(tmp, 'backups');
+    const db = initDatabase(dbPath, uploadsDir);
+    const scoped = createScopedDb(db, LOCAL_USER_ID);
+    const att = new AttachmentService(db, uploadsDir, LOCAL_USER_ID);
+    const search = new SqliteFts5SearchService(db);
+    const bak = new BackupService(db, tmp, dbPath, uploadsDir, backupsDir);
+
+    const { defaultSection } = scoped.createNotebook({ name: '私密日记' });
+    const secretPage = scoped.createPage(defaultSection!.id, {
+      title: '绝密计划',
+      contentText: '这是一段需要被彻底擦除的私密内容',
+    })!;
+    const trashPage = scoped.createPage(defaultSection!.id, {
+      title: '待删草稿',
+      contentText: '回收站草稿内容',
+    })!;
+    scoped.deletePage(trashPage.id, false);
+
+    att.upload(secretPage.id, {
+      filename: 'secret.png',
+      mimeType: 'image/png',
+      data: new Uint8Array([9, 8, 7, 6]),
+    });
+    bak.createSnapshot('auto');
+    bak.createSnapshot('manual');
+
+    const beforeInfo = bak.getStorageInfo();
+    expect(beforeInfo.notebookCount).toBe(2);
+    expect(beforeInfo.pageCount).toBe(2);
+    expect(beforeInfo.trashPageCount).toBe(1);
+    expect(beforeInfo.attachmentCount).toBe(1);
+    expect(beforeInfo.uploadsSizeBytes).toBeGreaterThan(0);
+    expect(beforeInfo.snapshots.length).toBeGreaterThanOrEqual(2);
+    expect(search.search(LOCAL_USER_ID, '绝密计划').length).toBe(1);
+
+    // Wipe all local data
+    bak.clearAllLocalData();
+
+    const afterInfo = bak.getStorageInfo();
+    expect(afterInfo.notebookCount).toBe(1); // Re-seeded welcome notebook only
+    expect(afterInfo.pageCount).toBe(1); // Re-seeded welcome page only
+    expect(afterInfo.trashPageCount).toBe(0);
+    expect(afterInfo.attachmentCount).toBe(0);
+    expect(afterInfo.uploadsSizeBytes).toBe(0);
+    expect(afterInfo.snapshots.length).toBe(0);
+
+    expect(scoped.listNotebooks().map((n) => n.name)).toEqual(['我的笔记本']);
+    expect(scoped.listTrashPages()).toEqual([]);
+    expect(search.search(LOCAL_USER_ID, '绝密计划')).toEqual([]);
+    expect(fs.readdirSync(uploadsDir)).toEqual([]);
+    expect(fs.readdirSync(backupsDir)).toEqual([]);
+
+    db.close();
   });
 });

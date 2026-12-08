@@ -66,6 +66,15 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
     [onToast],
   );
 
+  const discardPendingDraft = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingDraftRef.current = null;
+    setSyncStatus('synced');
+  }, []);
+
   const flushPendingSave = useCallback(async () => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
@@ -676,6 +685,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
     loadPageDetail,
     jumpToPage,
     updateActivePageDraft,
+    discardPendingDraft,
     flushPendingSave,
     createNotebook,
     updateNotebook,

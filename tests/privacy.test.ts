@@ -160,4 +160,46 @@ describe('PrivacyAndPrefsService', () => {
     await expect(service.disableLockWithSystemAuth()).rejects.toThrow('当前设备不支持系统身份验证');
     expect(service.isLocked()).toBe(true);
   });
+
+  it('verifies current lock password and resets all preferences and lock state to defaults', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'airnote-priv-reset-'));
+    tempDirs.push(tmp);
+    const prefsFile = path.join(tmp, 'preferences.json');
+
+    const service = new PrivacyAndPrefsService(prefsFile);
+
+    // When lock is disabled, verification passes without a password
+    expect(() => service.verifyCurrentPassword(undefined)).not.toThrow();
+
+    // Customize preferences and enable lock
+    service.updatePreferences({
+      theme: 'dark',
+      softGlow: true,
+      globalShortcutEnabled: true,
+      blurOnUnfocus: true,
+    });
+    service.enableLock('pass9999', false);
+    expect(fs.existsSync(prefsFile)).toBe(true);
+
+    // Wrong or missing password is rejected
+    expect(() => service.verifyCurrentPassword(undefined)).toThrow('当前锁屏口令不正确');
+    expect(() => service.verifyCurrentPassword('wrong')).toThrow('当前锁屏口令不正确');
+    expect(() => service.verifyCurrentPassword('pass9999')).not.toThrow();
+
+    // Reset to defaults clears prefs file, disables lock, and restores defaults
+    const { preferences, lockStatus } = service.resetToDefaults();
+    expect(preferences.theme).toBe('system');
+    expect(preferences.softGlow).toBe(false);
+    expect(preferences.globalShortcutEnabled).toBe(false);
+    expect(preferences.blurOnUnfocus).toBe(false);
+    expect(lockStatus.lockEnabled).toBe(false);
+    expect(lockStatus.locked).toBe(false);
+    expect(fs.existsSync(prefsFile)).toBe(false);
+
+    // Reloading from disk after reset starts unlocked with defaults
+    const reloaded = new PrivacyAndPrefsService(prefsFile);
+    expect(reloaded.getLockStatus().lockEnabled).toBe(false);
+    expect(reloaded.isLocked()).toBe(false);
+    expect(reloaded.getPreferences().theme).toBe('system');
+  });
 });
