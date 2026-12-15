@@ -121,6 +121,11 @@ export function App() {
         setWindowBlurred(blurred);
       }),
       window.airnote.onMenuCommand((cmd) => {
+        if (cmd === 'paste-plain') {
+          window.dispatchEvent(new CustomEvent('airnote:paste-plain'));
+          void window.airnote.invoke('edit:paste-plain');
+          return;
+        }
         if (lockStatus.locked) return;
         if (cmd === 'search') setSearchOpen((prev) => !prev);
         if (cmd === 'settings') setSettingsOpen(true);

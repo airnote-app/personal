@@ -7,7 +7,7 @@ interface AirNoteBridge {
   onLocked(listener: (locked: boolean) => void): () => void;
   onSystemThemeChanged(listener: (theme: 'light' | 'dark') => void): () => void;
   onWindowBlurChanged(listener: (blurred: boolean) => void): () => void;
-  onMenuCommand(listener: (command: 'search' | 'settings') => void): () => void;
+  onMenuCommand(listener: (command: 'search' | 'settings' | 'paste-plain') => void): () => void;
 }
 
 interface Window {

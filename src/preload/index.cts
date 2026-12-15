@@ -21,6 +21,6 @@ contextBridge.exposeInMainWorld('airnote', {
     subscribe<'light' | 'dark'>('system:theme-changed', listener),
   onWindowBlurChanged: (listener: (blurred: boolean) => void) =>
     subscribe<boolean>('window:blur-changed', listener),
-  onMenuCommand: (listener: (command: 'search' | 'settings') => void) =>
-    subscribe<'search' | 'settings'>('menu:command', listener),
+  onMenuCommand: (listener: (command: 'search' | 'settings' | 'paste-plain') => void) =>
+    subscribe<'search' | 'settings' | 'paste-plain'>('menu:command', listener),
 });

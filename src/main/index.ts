@@ -352,7 +352,17 @@ if (!gotSingleInstanceLock) {
             { role: 'cut' as const, label: '剪切' },
             { role: 'copy' as const, label: '拷贝' },
             { role: 'paste' as const, label: '粘贴' },
-            { role: 'pasteAndMatchStyle' as const, label: '粘贴并匹配样式' },
+            {
+              label: '粘贴并匹配样式',
+              accelerator: process.platform === 'darwin' ? 'Alt+Shift+CmdOrCtrl+V' : 'Shift+CmdOrCtrl+V',
+              click: (_menuItem, browserWindow) => {
+                const win =
+                  browserWindow instanceof BrowserWindow ? browserWindow : mainWindow;
+                if (!win || win.isDestroyed()) return;
+                // 由渲染进程先同步标记纯文本粘贴状态，再回调 edit:paste-plain 触发 pasteAndMatchStyle，消除时序竞态
+                win.webContents.send('menu:command', 'paste-plain');
+              },
+            },
             { role: 'selectAll' as const, label: '全选' },
           ],
         },

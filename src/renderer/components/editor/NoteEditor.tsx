@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Highlight } from '@tiptap/extension-highlight';
-import { Image } from '@tiptap/extension-image';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import { Table } from '@tiptap/extension-table';
 import { TableCell } from '@tiptap/extension-table-cell';
@@ -17,7 +16,7 @@ import { TableHeader } from '@tiptap/extension-table-header';
 import { TableRow } from '@tiptap/extension-table-row';
 import { TaskItem } from '@tiptap/extension-task-item';
 import { TaskList } from '@tiptap/extension-task-list';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
 import { common, createLowlight } from 'lowlight';
 import {
@@ -34,7 +33,14 @@ import {
 import type { AttachmentItem } from '@shared/types';
 import { ApiError, attachmentsApi } from '@client/api/client';
 import { Callout } from '@client/components/editor/extensions/callout';
+import { ResizableImage } from '@client/components/editor/extensions/resizable-image';
 import { burstSparkles } from '@client/utils/effects';
+import {
+  hasSemanticRichHtml,
+  looksLikeMarkdown,
+  parseMarkdownToTipTap,
+  SAFE_LINK_PROTOCOLS,
+} from '@client/utils/markdown-paste';
 
 const lowlight = createLowlight(common);
 
@@ -98,10 +104,19 @@ function buildAttachmentDownloadUrl(att: AttachmentItem): string {
   return `${att.url}${safeSegment}?download=1`;
 }
 
+function getUndoShortcutLabel(): string {
+  if (typeof navigator === 'undefined') return '⌘Z';
+  const platform = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`;
+  return /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘Z' : 'Ctrl+Z';
+}
+
 function isSafeOpenableUrl(rawHref: string): boolean {
+  const trimmed = rawHref.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/api/attachments/')) return true;
   try {
-    const parsed = new URL(rawHref, window.location.origin);
-    return ['http:', 'https:', 'mailto:', 'tel:'].includes(parsed.protocol);
+    const parsed = new URL(trimmed, window.location.origin);
+    return SAFE_LINK_PROTOCOLS.has(parsed.protocol);
   } catch {
     return false;
   }
@@ -193,17 +208,39 @@ export function NoteEditor({
   const onToastRef = useRef(onToast);
   onToastRef.current = onToast;
   const handleClearFormattingRef = useRef<() => void>(() => {});
+  const editorRef = useRef<Editor | null>(null);
+  const lastPlainPasteShortcutAtRef = useRef<number>(0);
+
+  // 响应 Electron 菜单栏「编辑 → 粘贴并匹配样式」事件，跳过 Markdown 转换
+  useEffect(() => {
+    const onPastePlain = () => {
+      lastPlainPasteShortcutAtRef.current = Date.now();
+    };
+    window.addEventListener('airnote:paste-plain', onPastePlain);
+    return () => window.removeEventListener('airnote:paste-plain', onPastePlain);
+  }, []);
 
   const closeLinkPopover = useCallback(() => {
     setLinkPopover((prev) => (prev.open ? { ...prev, open: false, editing: false } : prev));
   }, []);
 
   const openExternalLink = useCallback((rawHref: string) => {
-    if (!isSafeOpenableUrl(rawHref)) {
+    const trimmed = rawHref.trim();
+    if (!isSafeOpenableUrl(trimmed)) {
       onToastRef.current('不支持打开该协议的链接');
       return;
     }
-    window.open(rawHref, '_blank', 'noopener,noreferrer');
+    if (trimmed.startsWith('/api/attachments/')) {
+      const downloadUrl = trimmed.includes('?') ? trimmed : `${trimmed}?download=1`;
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    window.open(trimmed, '_blank', 'noopener,noreferrer');
   }, []);
 
   const loadAttachments = useCallback(async (targetPageId: string) => {
@@ -225,7 +262,7 @@ export function NoteEditor({
     async (
       file: File,
       insertAsImage: boolean,
-      editorInstance: ReturnType<typeof useEditor>,
+      editorInstance: Editor | null,
     ) => {
       const currentPageId = pageIdRef.current;
       setUploading(true);
@@ -275,7 +312,7 @@ export function NoteEditor({
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({ inline: false, allowBase64: false }),
+      ResizableImage.configure({ inline: false, allowBase64: false }),
       Callout,
     ],
     content: parseInitialContent(contentJson, contentText),
@@ -292,6 +329,13 @@ export function NoteEditor({
         }
         if (
           (event.metaKey || event.ctrlKey) &&
+          event.shiftKey &&
+          (event.key.toLowerCase() === 'v' || event.code === 'KeyV')
+        ) {
+          lastPlainPasteShortcutAtRef.current = Date.now();
+        }
+        if (
+          (event.metaKey || event.ctrlKey) &&
           !event.altKey &&
           !event.shiftKey &&
           (event.key === '\\' || event.code === 'Backslash')
@@ -303,19 +347,52 @@ export function NoteEditor({
         return false;
       },
       handlePaste: (_view, event) => {
-        const items = event.clipboardData?.items;
-        if (!items) return false;
-        for (const item of Array.from(items)) {
-          if (item.kind === 'file' && item.type.startsWith('image/')) {
-            const file = item.getAsFile();
-            if (file) {
-              event.preventDefault();
-              void uploadFileAndInsert(file, true, editor);
-              return true;
+        const currentEditor = editorRef.current;
+        const clipboard = event.clipboardData;
+        if (!clipboard) return false;
+
+        const items = clipboard.items;
+        if (items) {
+          for (const item of Array.from(items)) {
+            if (item.kind === 'file' && item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (file) {
+                event.preventDefault();
+                void uploadFileAndInsert(file, true, currentEditor);
+                return true;
+              }
             }
           }
         }
-        return false;
+
+        if (!currentEditor || !currentEditor.isEditable) return false;
+        // 代码块内部始终保留原始文本粘贴，不触发 Markdown 转换
+        if (currentEditor.isActive('codeBlock')) return false;
+
+        // ⇧⌘V / Ctrl+Shift+V 明确要求纯文本粘贴时，跳过 Markdown 渲染
+        if (Date.now() - lastPlainPasteShortcutAtRef.current < 500) {
+          lastPlainPasteShortcutAtRef.current = 0;
+          return false;
+        }
+
+        const plain = clipboard.getData('text/plain');
+        if (!plain || !plain.trim()) return false;
+
+        const html = clipboard.getData('text/html');
+        if (html && hasSemanticRichHtml(html)) {
+          return false;
+        }
+
+        if (!looksLikeMarkdown(plain)) return false;
+
+        // 桌面版 CSP 限制加载外部远程图片，远程图片自动降级为可点击链接
+        const parsed = parseMarkdownToTipTap(plain, { allowRemoteImages: false });
+        if (parsed.content.length === 0) return false;
+
+        event.preventDefault();
+        currentEditor.chain().focus().insertContent(parsed.content).run();
+        onToastRef.current(`✦ 已按 Markdown 格式粘贴（${getUndoShortcutLabel()} 可撤销）`);
+        return true;
       },
       handleDrop: (_view, event) => {
         const files = event.dataTransfer?.files;
@@ -323,7 +400,7 @@ export function NoteEditor({
         const first = files[0];
         if (first && first.type.startsWith('image/')) {
           event.preventDefault();
-          void uploadFileAndInsert(first, true, editor);
+          void uploadFileAndInsert(first, true, editorRef.current);
           return true;
         }
         return false;
@@ -382,6 +459,8 @@ export function NoteEditor({
       );
     },
   });
+
+  editorRef.current = editor;
 
   // Sync editable state dynamically (e.g. mobile read-only vs edit mode)
   useEffect(() => {

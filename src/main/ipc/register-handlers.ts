@@ -605,4 +605,16 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     },
     open,
   );
+
+  wrapHandler(
+    'edit:paste-plain',
+    () => {
+      const win = ctx.getMainWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.pasteAndMatchStyle();
+      }
+      return { ok: true as const };
+    },
+    open,
+  );
 }
