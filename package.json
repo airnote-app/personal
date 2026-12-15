@@ -1,6 +1,6 @@
 {
   "name": "airnote-personal",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "AirNote 单机离线桌面版（类 OneNote 三级结构 + 液态琉璃双主题 + 原生隐私锁）",
   "author": "AirNote",
