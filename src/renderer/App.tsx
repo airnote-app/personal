@@ -56,7 +56,10 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  useSpecularTracking();
+  const resolvedTheme: 'light' | 'dark' =
+    prefs.theme === 'system' ? systemTheme : prefs.theme;
+
+  useSpecularTracking(resolvedTheme === 'dark' && !prefs.softGlow);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -229,8 +232,6 @@ export function App() {
     [workspace, showToast],
   );
 
-  const resolvedTheme: 'light' | 'dark' =
-    prefs.theme === 'system' ? systemTheme : prefs.theme;
   const rootClass = `airnote-root theme-${resolvedTheme} ${prefs.softGlow ? 'glow-soft' : ''}`;
   const privacyBlurred = prefs.blurOnUnfocus && windowBlurred && !lockStatus.locked;
 
