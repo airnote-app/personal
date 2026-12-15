@@ -43,3 +43,5 @@ npm run build
 # 打包 macOS .dmg 与 .zip（输出至 release/）
 npm run build:mac
 ```
+
+完整发版流程（版本号递增、打 Tag 与发布 GitHub Release）见 [docs/release.md](./docs/release.md)。
