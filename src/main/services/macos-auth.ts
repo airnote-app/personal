@@ -76,14 +76,20 @@ function runHelperAuth(helperPath: string, reason: string): Promise<void> {
           : undefined;
 
         if (exitCode === 3 || detail.startsWith('CANCELLED:')) {
-          reject(new ServiceError(401, 'SYSTEM_AUTH_CANCELLED', '系统身份验证已取消'));
+          reject(new ServiceError(401, 'SYSTEM_AUTH_CANCELLED', 'System authentication cancelled'));
           return;
         }
         if (exitCode === 2 || detail.startsWith('UNAVAILABLE:')) {
-          reject(new ServiceError(400, 'SYSTEM_AUTH_UNAVAILABLE', '当前设备不支持系统身份验证'));
+          reject(
+            new ServiceError(
+              400,
+              'SYSTEM_AUTH_UNAVAILABLE',
+              'System authentication is not available on this device',
+            ),
+          );
           return;
         }
-        reject(new ServiceError(401, 'SYSTEM_AUTH_FAILED', '系统身份验证未通过，请重试'));
+        reject(new ServiceError(401, 'SYSTEM_AUTH_FAILED', 'System authentication failed'));
       },
     );
   });
@@ -122,7 +128,11 @@ export function createMacOsSystemAuthProvider(): TouchIdProvider {
 
   const promptSystemAuth = async (reason: string): Promise<void> => {
     if (process.platform !== 'darwin') {
-      throw new ServiceError(400, 'SYSTEM_AUTH_UNAVAILABLE', '当前操作系统不支持系统身份验证');
+      throw new ServiceError(
+        400,
+        'SYSTEM_AUTH_UNAVAILABLE',
+        'System authentication is not supported on this platform',
+      );
     }
     const helperPath = resolveMacOsAuthHelperPath();
     if (helperPath) {
@@ -134,10 +144,18 @@ export function createMacOsSystemAuthProvider(): TouchIdProvider {
         await promptTouchID(reason);
         return;
       } catch {
-        throw new ServiceError(401, 'SYSTEM_AUTH_CANCELLED', 'Touch ID 验证未通过或已取消');
+        throw new ServiceError(
+          401,
+          'SYSTEM_AUTH_CANCELLED',
+          'Touch ID verification failed or was cancelled',
+        );
       }
     }
-    throw new ServiceError(400, 'SYSTEM_AUTH_UNAVAILABLE', '当前设备不支持系统身份验证');
+    throw new ServiceError(
+      400,
+      'SYSTEM_AUTH_UNAVAILABLE',
+      'System authentication is not available on this device',
+    );
   };
 
   return {

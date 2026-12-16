@@ -1,0 +1,64 @@
+{
+  "unknown": "Local operation failed. Please try again.",
+  "codes": {
+    "BRIDGE_MISSING": "Desktop runtime bridge is not ready.",
+    "IPC_ERROR": "Local operation failed.",
+    "INTERNAL_ERROR": "Internal error. Please try again.",
+    "APP_LOCKED": "AirNote is locked. Please unlock first.",
+    "VALIDATION_ERROR": "Invalid parameters.",
+    "EMPTY_FILE": "Cannot upload an empty file.",
+    "FILE_TOO_LARGE": "Each attachment must be 20 MB or smaller.",
+    "INVALID_PATH": "Invalid storage path.",
+    "LOCK_NOT_ENABLED": "App Lock is not enabled.",
+    "TOUCH_ID_UNAVAILABLE": "Touch ID is disabled or unavailable on this device.",
+    "TOUCH_ID_CANCELLED": "Touch ID verification failed or was cancelled.",
+    "SYSTEM_AUTH_UNAVAILABLE": "System authentication is not available on this device.",
+    "SYSTEM_AUTH_CANCELLED": "System authentication failed or was cancelled.",
+    "SYSTEM_AUTH_FAILED": "System authentication failed. Please try again.",
+    "FILE_NOT_FOUND": "Selected backup file does not exist.",
+    "ARCHIVE_PASSWORD_REQUIRED": "This backup archive is encrypted. Please enter its password.",
+    "NO_WINDOW": "Main window is not ready.",
+    "INVALID_URL": "Unsupported link protocol.",
+    "INVALID_CONFIRMATION": {
+      "default": "Confirmation phrase does not match.",
+      "confirm_phrase_mismatch": "Please type \"{{phrase}}\" to confirm this action."
+    },
+    "INVALID_PASSWORD": {
+      "default": "Incorrect passcode.",
+      "current_mismatch": "Current passcode is incorrect.",
+      "unlock_mismatch": "Incorrect passcode. Please try again.",
+      "clear_data_mismatch": "Current passcode is incorrect; unable to clear local data."
+    },
+    "INVALID_ARCHIVE": {
+      "default": "Failed to read backup file.",
+      "corrupted_or_unsupported": "Backup file is corrupted or unsupported.",
+      "invalid_format": "Not a valid AirNote backup archive (.airnote).",
+      "wrong_password_or_tampered": "Incorrect backup password or file has been tampered with.",
+      "corrupted_or_tampered": "Backup verification failed. The file may be corrupted or tampered with.",
+      "decompress_or_parse_failed": "Failed to decompress or parse backup archive.",
+      "incompatible_schema": "Backup data format is incompatible."
+    },
+    "NOT_FOUND": {
+      "default": "The requested item was not found.",
+      "notebook": "Notebook not found.",
+      "section": "Section not found.",
+      "section_or_notebook": "Section or target notebook not found.",
+      "section_or_parent": "Target section or parent page not found.",
+      "page": "Page not found.",
+      "page_or_section": "Page or target section not found.",
+      "attachment": "Attachment not found."
+    }
+  },
+  "validation": {
+    "generic": "Invalid input. Please check and try again.",
+    "colorHex": "Color must be a 6-digit hex value.",
+    "notebookNameRequired": "Please enter a notebook name.",
+    "notebookNameEmpty": "Notebook name cannot be empty.",
+    "notebookNameMax": "Notebook name cannot exceed 80 characters.",
+    "sectionNameRequired": "Please enter a section name.",
+    "sectionNameEmpty": "Section name cannot be empty.",
+    "sectionNameMax": "Section name cannot exceed 80 characters.",
+    "lockPasswordMin": "Passcode must be at least 4 characters.",
+    "lockPasswordMax": "Passcode cannot exceed 128 characters."
+  }
+}

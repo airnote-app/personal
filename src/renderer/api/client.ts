@@ -32,7 +32,7 @@ type IpcEnvelope<T> =
 
 async function ipcCall<T>(channel: string, ...args: unknown[]): Promise<T> {
   if (!window.airnote?.invoke) {
-    throw new ApiError(500, 'BRIDGE_MISSING', '桌面运行时桥接未就绪');
+    throw new ApiError(500, 'BRIDGE_MISSING', 'Desktop runtime bridge is unavailable');
   }
   const envelope = (await window.airnote.invoke<IpcEnvelope<T>>(channel, ...args)) as IpcEnvelope<T>;
   if (!envelope || !envelope.ok) {
@@ -40,7 +40,7 @@ async function ipcCall<T>(channel: string, ...args: unknown[]): Promise<T> {
     throw new ApiError(
       err?.status ?? 500,
       err?.code ?? 'IPC_ERROR',
-      err?.message ?? '本地操作失败',
+      err?.message ?? 'Local operation failed',
       err?.details,
     );
   }
@@ -57,6 +57,7 @@ export const notesApi = {
     icon?: string;
     color?: string;
     createDefaultSection?: boolean;
+    defaultSectionName?: string;
   }): Promise<{ notebook: NotebookItem; defaultSection?: SectionItem }> {
     return ipcCall('notes:createNotebook', input);
   },
@@ -272,5 +273,8 @@ export const systemApi = {
   },
   openExternal(url: string): Promise<{ ok: true }> {
     return ipcCall('system:openExternal', url);
+  },
+  relaunch(): Promise<{ ok: true }> {
+    return ipcCall('system:relaunch');
   },
 };

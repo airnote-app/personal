@@ -1,0 +1,47 @@
+{
+  "title": "偏好设置",
+  "closeAria": "关闭设置",
+  "nav": {
+    "appearance": "外观与主题",
+    "privacy": "隐私与锁定",
+    "data": "数据与备份",
+    "desktop": "桌面体验",
+    "about": "关于"
+  },
+  "appearance": {
+    "themeSection": "主题模式",
+    "themeLightLabel": "冰晶晨露",
+    "themeLightDesc": "清透浅色琉璃",
+    "themeDarkLabel": "星钻夜幕",
+    "themeDarkDesc": "深邃暗夜琉璃",
+    "themeSystemLabel": "跟随系统",
+    "themeSystemDesc": "自动匹配 macOS 外观",
+    "glowSection": "琉璃光效",
+    "glowVividLabel": "璀璨琉璃",
+    "glowVividDesc": "保留高光折射、星芒粒子与轻扫光反馈",
+    "glowSoftLabel": "柔和护眼",
+    "glowSoftDesc": "关闭粒子与扫光，长时间写作更克制安静",
+    "languageSection": "界面语言",
+    "languageSaved": "✦ 已切换界面语言",
+    "languageRestartHint": "界面、菜单栏与托盘已立即切换；原生系统文件选择框的按钮文字将在重启应用后生效。",
+    "restartNow": "立即重启",
+    "restarting": "正在保存并重启...",
+    "restartSaveFailed": "当前笔记尚未保存成功，已取消重启以防丢失修改，请稍后重试"
+  },
+  "desktop": {
+    "trayTitle": "菜单栏常驻图标",
+    "trayDesc": "关闭窗口时保留在 macOS 顶部菜单栏，随时一键呼出",
+    "shortcutTitle": "全局呼出快捷键（⌥ Space）",
+    "shortcutDesc": "在任意应用中按 Option + Space 快速显示或隐藏 AirNote 窗口",
+    "shortcutsHeader": "常用快捷键",
+    "shortcutSearch": "全局全文搜索",
+    "shortcutSettings": "打开偏好设置",
+    "shortcutLock": "立即锁定应用",
+    "shortcutSlash": "编辑器斜杠命令菜单"
+  },
+  "about": {
+    "appName": "AirNote Desktop",
+    "versionBadge": "v{{version}} · 纯离线单机版",
+    "description": "轻盈、私密、完全离线的本地桌面记事本。所有笔记、图片附件与 SQLite FTS5 全文索引均安全存储在您的本机设备中，零网络依赖、零云端上传。"
+  }
+}

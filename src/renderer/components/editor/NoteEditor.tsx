@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Highlight } from '@tiptap/extension-highlight';
 import { Placeholder } from '@tiptap/extension-placeholder';
@@ -31,9 +32,11 @@ import {
   X,
 } from 'lucide-react';
 import type { AttachmentItem } from '@shared/types';
-import { ApiError, attachmentsApi } from '@client/api/client';
+import { attachmentsApi } from '@client/api/client';
 import { Callout } from '@client/components/editor/extensions/callout';
 import { ResizableImage } from '@client/components/editor/extensions/resizable-image';
+import i18n from '@renderer/i18n';
+import { getErrorMessage } from '@renderer/i18n/errors';
 import { burstSparkles } from '@client/utils/effects';
 import {
   hasSemanticRichHtml,
@@ -154,6 +157,7 @@ export function NoteEditor({
   onDoneEditing,
   onToast,
 }: NoteEditorProps) {
+  const { t, i18n: i18nInstance } = useTranslation(['editor', 'common']);
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false });
@@ -227,7 +231,7 @@ export function NoteEditor({
   const openExternalLink = useCallback((rawHref: string) => {
     const trimmed = rawHref.trim();
     if (!isSafeOpenableUrl(trimmed)) {
-      onToastRef.current('不支持打开该协议的链接');
+      onToastRef.current(i18n.t('editor:toast.unsupportedProtocol'));
       return;
     }
     if (trimmed.startsWith('/api/attachments/')) {
@@ -272,12 +276,12 @@ export function NoteEditor({
 
         if (insertAsImage && attachment.mimeType.startsWith('image/') && editorInstance) {
           editorInstance.chain().focus().setImage({ src: attachment.url, alt: attachment.filename }).run();
-          onToast(`✦ 已上传并插入图片「${attachment.filename}」`);
+          onToast(i18n.t('editor:toast.imageUploaded', { filename: attachment.filename }));
         } else {
-          onToast(`✦ 附件「${attachment.filename}」已上传`);
+          onToast(i18n.t('editor:toast.attachmentUploaded', { filename: attachment.filename }));
         }
       } catch (err) {
-        onToast(err instanceof ApiError ? err.message : '上传附件失败，请重试');
+        onToast(getErrorMessage(err, 'editor:toast.uploadFailed'));
       } finally {
         setUploading(false);
       }
@@ -302,7 +306,7 @@ export function NoteEditor({
         },
       }),
       Placeholder.configure({
-        placeholder: '随时记下此刻的想法...（输入 / 唤起快捷块菜单）',
+        placeholder: () => i18n.t('editor:placeholder.body'),
       }),
       Highlight,
       TaskList,
@@ -391,7 +395,9 @@ export function NoteEditor({
 
         event.preventDefault();
         currentEditor.chain().focus().insertContent(parsed.content).run();
-        onToastRef.current(`✦ 已按 Markdown 格式粘贴（${getUndoShortcutLabel()} 可撤销）`);
+        onToastRef.current(
+          i18n.t('editor:toast.markdownPasted', { shortcut: getUndoShortcutLabel() }),
+        );
         return true;
       },
       handleDrop: (_view, event) => {
@@ -461,6 +467,15 @@ export function NoteEditor({
   });
 
   editorRef.current = editor;
+  const prevLangRef = useRef(i18nInstance.language);
+
+  // Refresh TipTap Placeholder decoration only on actual language switch without dispatching a doc transaction
+  useEffect(() => {
+    if (prevLangRef.current === i18nInstance.language) return;
+    prevLangRef.current = i18nInstance.language;
+    if (!editor || editor.isDestroyed) return;
+    editor.view.updateState(editor.state);
+  }, [editor, i18nInstance.language]);
 
   // Sync editable state dynamically (e.g. mobile read-only vs edit mode)
   useEffect(() => {
@@ -589,31 +604,31 @@ export function NoteEditor({
     if (!linkPopover.href) return;
     try {
       await navigator.clipboard.writeText(linkPopover.href);
-      onToast('✦ 已复制链接地址');
+      onToast(t('editor:toast.linkCopied'));
     } catch {
-      onToast('复制失败，请手动复制');
+      onToast(t('editor:toast.copyFailed'));
     }
     closeLinkPopover();
-  }, [linkPopover.href, onToast, closeLinkPopover]);
+  }, [linkPopover.href, onToast, closeLinkPopover, t]);
 
   const handleSaveLinkEdit = useCallback(() => {
     if (!editor) return;
     const normalized = normalizeLinkUrl(linkPopover.draftHref);
     if (!normalized) {
-      onToast('请输入有效的 http(s) / mailto / tel 链接');
+      onToast(t('editor:toast.invalidLink'));
       return;
     }
     editor.chain().focus().extendMarkRange('link').setLink({ href: normalized }).run();
-    onToast('✦ 链接地址已更新');
+    onToast(t('editor:toast.linkUpdated'));
     closeLinkPopover();
-  }, [editor, linkPopover.draftHref, onToast, closeLinkPopover]);
+  }, [editor, linkPopover.draftHref, onToast, closeLinkPopover, t]);
 
   const handleUnlink = useCallback(() => {
     if (!editor) return;
     editor.chain().focus().extendMarkRange('link').unsetLink().run();
-    onToast('已取消链接');
+    onToast(t('editor:toast.unlinked'));
     closeLinkPopover();
-  }, [editor, onToast, closeLinkPopover]);
+  }, [editor, onToast, closeLinkPopover, t]);
 
   const handleClearFormatting = useCallback(() => {
     if (!editor || !editor.isEditable) return;
@@ -653,7 +668,9 @@ export function NoteEditor({
     chain.clearNodes().run();
 
     const changed = !editor.state.doc.eq(docBefore) || hadStoredMarks;
-    onToastRef.current(changed ? '✦ 已清除格式' : '当前已是纯文本格式');
+    onToastRef.current(
+      changed ? i18n.t('editor:toast.formattingCleared') : i18n.t('editor:toast.alreadyPlainText'),
+    );
   }, [editor, closeLinkPopover]);
   handleClearFormattingRef.current = handleClearFormatting;
 
@@ -669,113 +686,126 @@ export function NoteEditor({
 
   const slashItems = useMemo<SlashCommandItem[]>(() => {
     if (!editor) return [];
+    const localizedKeywords = (key: string, base: string[]): string[] => {
+      const extra = String(t(key as never))
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean);
+      return Array.from(new Set([...base, ...extra]));
+    };
     return [
       {
         id: 'h1',
-        label: '一级标题',
+        label: t('editor:slash.h1'),
         hint: 'H1',
         icon: 'H1',
-        keywords: ['h1', 'heading', '标题', '一级'],
+        keywords: localizedKeywords('editor:slashKeywords.h1', ['h1', 'heading', 'title']),
         run: () => editor.chain().focus().toggleHeading({ level: 1 }).run(),
       },
       {
         id: 'h2',
-        label: '二级小节',
+        label: t('editor:slash.h2'),
         hint: 'H2',
         icon: 'H2',
-        keywords: ['h2', 'heading', '小节', '标题'],
+        keywords: localizedKeywords('editor:slashKeywords.h2', ['h2', 'heading', 'section']),
         run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
       },
       {
         id: 'h3',
-        label: '三级标题',
+        label: t('editor:slash.h3'),
         hint: 'H3',
         icon: 'H3',
-        keywords: ['h3', 'heading', '标题'],
+        keywords: localizedKeywords('editor:slashKeywords.h3', ['h3', 'heading']),
         run: () => editor.chain().focus().toggleHeading({ level: 3 }).run(),
       },
       {
         id: 'todo',
-        label: '待办清单',
+        label: t('editor:slash.todo'),
         hint: 'Task',
         icon: '☑',
-        keywords: ['todo', 'task', 'check', '待办', '清单'],
+        keywords: localizedKeywords('editor:slashKeywords.todo', ['todo', 'task', 'check']),
         run: () => editor.chain().focus().toggleTaskList().run(),
       },
       {
         id: 'bullet',
-        label: '无序列表',
+        label: t('editor:slash.bullet'),
         hint: 'List',
         icon: '•',
-        keywords: ['ul', 'bullet', 'list', '列表'],
+        keywords: localizedKeywords('editor:slashKeywords.bullet', ['ul', 'bullet', 'list']),
         run: () => editor.chain().focus().toggleBulletList().run(),
       },
       {
         id: 'ordered',
-        label: '有序列表',
+        label: t('editor:slash.ordered'),
         hint: '1.2.3',
         icon: '1.',
-        keywords: ['ol', 'ordered', 'number', '有序'],
+        keywords: localizedKeywords('editor:slashKeywords.ordered', ['ol', 'ordered', 'number']),
         run: () => editor.chain().focus().toggleOrderedList().run(),
       },
       {
         id: 'callout',
-        label: '琉璃提示卡',
+        label: t('editor:slash.callout'),
         hint: 'Callout',
         icon: '💎',
-        keywords: ['callout', 'tip', 'note', '提示', '卡片'],
+        keywords: localizedKeywords('editor:slashKeywords.callout', ['callout', 'tip', 'note']),
         run: () => editor.chain().focus().toggleCallout().run(),
       },
       {
         id: 'code',
-        label: '语法代码块',
+        label: t('editor:slash.code'),
         hint: 'Code',
         icon: '</>',
-        keywords: ['code', 'snippet', '代码'],
+        keywords: localizedKeywords('editor:slashKeywords.code', ['code', 'snippet']),
         run: () => editor.chain().focus().toggleCodeBlock().run(),
       },
       {
         id: 'table',
-        label: '插入表格',
+        label: t('editor:slash.table'),
         hint: '3×3',
         icon: '⊞',
-        keywords: ['table', 'grid', '表格'],
+        keywords: localizedKeywords('editor:slashKeywords.table', ['table', 'grid']),
         run: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       },
       {
         id: 'hr',
-        label: '分割线',
+        label: t('editor:slash.hr'),
         hint: 'HR',
         icon: '—',
-        keywords: ['hr', 'divider', 'line', '分割线'],
+        keywords: localizedKeywords('editor:slashKeywords.hr', ['hr', 'divider', 'line']),
         run: () => editor.chain().focus().setHorizontalRule().run(),
       },
       {
         id: 'clear-format',
-        label: '清除格式',
+        label: t('editor:slash.clearFormat'),
         hint: '⌘\\',
         icon: 'Tx',
-        keywords: ['clear', 'plain', 'format', 'reset', 'text', '清除', '格式', '纯文本'],
+        keywords: localizedKeywords('editor:slashKeywords.clearFormat', [
+          'clear',
+          'plain',
+          'format',
+          'reset',
+          'text',
+        ]),
         run: () => handleClearFormatting(),
       },
       {
         id: 'image',
-        label: '上传并插入图片',
+        label: t('editor:slash.image'),
         hint: 'Image',
         icon: '🖼',
-        keywords: ['image', 'img', 'pic', '图片'],
+        keywords: localizedKeywords('editor:slashKeywords.image', ['image', 'img', 'pic']),
         run: () => imageInputRef.current?.click(),
       },
       {
         id: 'file',
-        label: '上传本地附件',
+        label: t('editor:slash.file'),
         hint: 'File',
         icon: '📎',
-        keywords: ['file', 'attachment', 'upload', '附件'],
+        keywords: localizedKeywords('editor:slashKeywords.file', ['file', 'attachment', 'upload']),
         run: () => fileInputRef.current?.click(),
       },
     ];
-  }, [editor, handleClearFormatting]);
+  }, [editor, handleClearFormatting, t]);
 
   const filteredSlashItems = useMemo(() => {
     const q = slashState.query.trim().toLowerCase();
@@ -846,9 +876,9 @@ export function NoteEditor({
     try {
       await attachmentsApi.remove(att.id);
       setAttachments((prev) => prev.filter((item) => item.id !== att.id));
-      onToast(`已删除附件「${att.filename}」`);
+      onToast(t('editor:toast.attachmentDeleted', { filename: att.filename }));
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '删除附件失败');
+      onToast(getErrorMessage(err, 'editor:toast.attachmentDeleteFailed'));
     }
   };
 
@@ -891,8 +921,8 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().undo().run()}
               className="p-1.5 rounded-lg cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title="撤销 (⌘Z)"
-              aria-label="撤销"
+              title={t('editor:toolbar.undoTitle')}
+              aria-label={t('editor:toolbar.undo')}
             >
               <Undo2 className="w-3.5 h-3.5" />
             </button>
@@ -902,8 +932,8 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().redo().run()}
               className="p-1.5 rounded-lg cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title="重做 (⇧⌘Z)"
-              aria-label="重做"
+              title={t('editor:toolbar.redoTitle')}
+              aria-label={t('editor:toolbar.redo')}
             >
               <Redo2 className="w-3.5 h-3.5" />
             </button>
@@ -913,7 +943,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
               className="px-2 py-1 rounded-lg text-xs font-bold cursor-pointer"
               style={toolBtnStyle(editor.isActive('heading', { level: 1 }))}
-              title="一级标题"
+              title={t('editor:toolbar.h1Title')}
             >
               H1
             </button>
@@ -922,7 +952,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
               className="px-2 py-1 rounded-lg text-xs font-bold cursor-pointer"
               style={toolBtnStyle(editor.isActive('heading', { level: 2 }))}
-              title="二级小节"
+              title={t('editor:toolbar.h2Title')}
             >
               H2
             </button>
@@ -931,7 +961,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
               className="px-2 py-1 rounded-lg text-xs font-bold cursor-pointer"
               style={toolBtnStyle(editor.isActive('heading', { level: 3 }))}
-              title="三级标题"
+              title={t('editor:toolbar.h3Title')}
             >
               H3
             </button>
@@ -941,7 +971,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleBold().run()}
               className="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer"
               style={toolBtnStyle(editor.isActive('bold'))}
-              title="加粗 (⌘B)"
+              title={t('editor:toolbar.boldTitle')}
             >
               B
             </button>
@@ -950,7 +980,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleItalic().run()}
               className="px-2 py-1 rounded-lg text-xs italic cursor-pointer"
               style={toolBtnStyle(editor.isActive('italic'))}
-              title="斜体 (⌘I)"
+              title={t('editor:toolbar.italicTitle')}
             >
               I
             </button>
@@ -959,7 +989,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleUnderline().run()}
               className="px-2 py-1 rounded-lg text-xs underline cursor-pointer"
               style={toolBtnStyle(editor.isActive('underline'))}
-              title="下划线 (⌘U)"
+              title={t('editor:toolbar.underlineTitle')}
             >
               U
             </button>
@@ -968,7 +998,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleStrike().run()}
               className="px-2 py-1 rounded-lg text-xs line-through cursor-pointer"
               style={toolBtnStyle(editor.isActive('strike'))}
-              title="删除线"
+              title={t('editor:toolbar.strikeTitle')}
             >
               S
             </button>
@@ -977,9 +1007,9 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleHighlight().run()}
               className="px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer"
               style={toolBtnStyle(editor.isActive('highlight'))}
-              title="荧光高亮"
+              title={t('editor:toolbar.highlightTitle')}
             >
-              高亮
+              {t('editor:toolbar.highlight')}
             </button>
             <button
               type="button"
@@ -987,8 +1017,8 @@ export function NoteEditor({
               onClick={handleClearFormatting}
               className="p-1.5 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title="清除格式 (⌘\)"
-              aria-label="清除格式"
+              title={t('editor:toolbar.clearFormatTitle')}
+              aria-label={t('editor:toolbar.clearFormat')}
             >
               <RemoveFormatting className="w-3.5 h-3.5" />
             </button>
@@ -998,9 +1028,9 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleBulletList().run()}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
               style={toolBtnStyle(editor.isActive('bulletList'))}
-              title="无序列表"
+              title={t('editor:toolbar.bulletTitle')}
             >
-              • 列表
+              {t('editor:toolbar.bullet')}
             </button>
             <button
               type="button"
@@ -1010,9 +1040,9 @@ export function NoteEditor({
               }}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
               style={toolBtnStyle(editor.isActive('taskList'))}
-              title="可勾选待办清单"
+              title={t('editor:toolbar.todoTitle')}
             >
-              ☑ 待办
+              {t('editor:toolbar.todo')}
             </button>
             <button
               type="button"
@@ -1022,18 +1052,18 @@ export function NoteEditor({
               }}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
               style={toolBtnStyle(editor.isActive('callout'))}
-              title="琉璃提示卡片"
+              title={t('editor:toolbar.calloutTitle')}
             >
-              💎 提示卡
+              {t('editor:toolbar.callout')}
             </button>
             <button
               type="button"
               onClick={() => editor.chain().focus().toggleCodeBlock().run()}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
               style={toolBtnStyle(editor.isActive('codeBlock'))}
-              title="语法代码块"
+              title={t('editor:toolbar.codeTitle')}
             >
-              &lt;/&gt; 代码
+              {t('editor:toolbar.code')}
             </button>
             <button
               type="button"
@@ -1042,9 +1072,9 @@ export function NoteEditor({
               }
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer"
               style={toolBtnStyle(editor.isActive('table'))}
-              title="插入 3×3 表格"
+              title={t('editor:toolbar.tableTitle')}
             >
-              ⊞ 表格
+              {t('editor:toolbar.table')}
             </button>
             <span className="w-px h-4 mx-1" style={{ background: 'var(--border-strong)' }} />
             <button
@@ -1053,9 +1083,9 @@ export function NoteEditor({
               onClick={() => imageInputRef.current?.click()}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
               style={{ color: 'var(--text-secondary)' }}
-              title="上传并插入图片（也支持直接粘贴截图）"
+              title={t('editor:toolbar.imageTitle')}
             >
-              🖼 图片
+              {t('editor:toolbar.image')}
             </button>
             <button
               type="button"
@@ -1063,9 +1093,9 @@ export function NoteEditor({
               onClick={() => fileInputRef.current?.click()}
               className="px-2 py-1 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
               style={{ color: 'var(--text-secondary)' }}
-              title="上传本地隔离附件"
+              title={t('editor:toolbar.fileTitle')}
             >
-              📎 附件
+              {t('editor:toolbar.file')}
             </button>
           </div>
         </div>
@@ -1086,7 +1116,7 @@ export function NoteEditor({
             style={{ top: slashState.top, left: slashState.left }}
           >
             <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              插入块组件
+              {t('editor:slash.header')}
             </div>
             <div className="max-h-60 overflow-y-auto space-y-0.5">
               {filteredSlashItems.map((item, idx) => {
@@ -1163,8 +1193,8 @@ export function NoteEditor({
                   onClick={handleSaveLinkEdit}
                   className="p-1.5 rounded-xl cursor-pointer transition-colors"
                   style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}
-                  title="保存链接"
-                  aria-label="保存链接"
+                  title={t('editor:link.save')}
+                  aria-label={t('editor:link.save')}
                 >
                   <Check className="w-3.5 h-3.5" />
                 </button>
@@ -1179,8 +1209,8 @@ export function NoteEditor({
                   }
                   className="p-1.5 rounded-xl cursor-pointer transition-colors"
                   style={{ color: 'var(--text-muted)' }}
-                  title="取消"
-                  aria-label="取消"
+                  title={t('common:actions.cancel')}
+                  aria-label={t('common:actions.cancel')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1200,7 +1230,7 @@ export function NoteEditor({
                     background: 'var(--brand-soft)',
                     color: 'var(--brand)',
                   }}
-                  title={`打开链接：${linkPopover.href}（桌面端可 ⌘/Ctrl + 单击直达）`}
+                  title={t('editor:link.openTitle', { href: linkPopover.href })}
                 >
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate max-w-[140px] sm:max-w-[165px]">
@@ -1214,8 +1244,8 @@ export function NoteEditor({
                   onClick={() => void handleCopyLink()}
                   className="p-1.5 rounded-xl cursor-pointer transition-colors hover:opacity-80"
                   style={{ color: 'var(--text-secondary)' }}
-                  title="复制链接"
-                  aria-label="复制链接"
+                  title={t('editor:link.copy')}
+                  aria-label={t('editor:link.copy')}
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
@@ -1233,8 +1263,8 @@ export function NoteEditor({
                       }
                       className="p-1.5 rounded-xl cursor-pointer transition-colors hover:opacity-80"
                       style={{ color: 'var(--text-secondary)' }}
-                      title="编辑链接地址"
-                      aria-label="编辑链接地址"
+                      title={t('editor:link.edit')}
+                      aria-label={t('editor:link.edit')}
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -1243,8 +1273,8 @@ export function NoteEditor({
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={handleUnlink}
                       className="p-1.5 rounded-xl cursor-pointer transition-colors text-rose-500/80 hover:text-rose-500"
-                      title="取消链接"
-                      aria-label="取消链接"
+                      title={t('editor:link.unlink')}
+                      aria-label={t('editor:link.unlink')}
                     >
                       <Unlink className="w-3.5 h-3.5" />
                     </button>
@@ -1263,8 +1293,8 @@ export function NoteEditor({
           style={{ borderTop: '1px solid var(--border-soft)' }}
         >
           <div className="flex items-center justify-between text-[11px] font-bold" style={{ color: 'var(--text-muted)' }}>
-            <span>📎 本页私密附件 ({attachments.length})</span>
-            {uploading && <span style={{ color: 'var(--brand)' }}>正在上传...</span>}
+            <span>{t('editor:attachments.header', { count: attachments.length })}</span>
+            {uploading && <span style={{ color: 'var(--brand)' }}>{t('editor:attachments.uploading')}</span>}
           </div>
           <div className="flex flex-wrap gap-2">
             {attachments.map((att) => (
@@ -1292,7 +1322,7 @@ export function NoteEditor({
                   <button
                     type="button"
                     onClick={() => void handleDeleteAttachment(att)}
-                    aria-label="删除附件"
+                    aria-label={t('editor:attachments.deleteAria')}
                     className="text-rose-500/80 hover:text-rose-500 cursor-pointer pl-0.5"
                   >
                     ✕
@@ -1330,8 +1360,8 @@ export function NoteEditor({
                 background: historyState.canUndo ? 'var(--brand-soft)' : 'transparent',
                 color: historyState.canUndo ? 'var(--brand)' : 'var(--text-muted)',
               }}
-              aria-label="撤销"
-              title="撤销"
+              aria-label={t('editor:toolbar.undo')}
+              title={t('editor:toolbar.undo')}
             >
               <Undo2 className="w-4 h-4" />
             </button>
@@ -1344,8 +1374,8 @@ export function NoteEditor({
               style={{
                 color: historyState.canRedo ? 'var(--text-secondary)' : 'var(--text-muted)',
               }}
-              aria-label="重做"
-              title="重做"
+              aria-label={t('editor:toolbar.redo')}
+              title={t('editor:toolbar.redo')}
             >
               <Redo2 className="w-4 h-4" />
             </button>
@@ -1372,7 +1402,7 @@ export function NoteEditor({
               className="shrink-0 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               style={toolBtnStyle(editor.isActive('taskList'))}
             >
-              ☑ 待办
+              {t('editor:toolbar.todo')}
             </button>
             <button
               type="button"
@@ -1384,7 +1414,7 @@ export function NoteEditor({
               className="shrink-0 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               style={toolBtnStyle(editor.isActive('callout'))}
             >
-              💎 卡片
+              {t('editor:toolbar.calloutShort')}
             </button>
             <button
               type="button"
@@ -1401,11 +1431,11 @@ export function NoteEditor({
               onClick={handleClearFormatting}
               className="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               style={{ background: 'var(--glass-subtle)', color: 'var(--text-secondary)' }}
-              aria-label="清除格式"
-              title="清除格式"
+              aria-label={t('editor:toolbar.clearFormat')}
+              title={t('editor:toolbar.clearFormat')}
             >
               <RemoveFormatting className="w-3.5 h-3.5" />
-              <span>清格式</span>
+              <span>{t('editor:toolbar.clearFormatShort')}</span>
             </button>
             <button
               type="button"
@@ -1414,7 +1444,7 @@ export function NoteEditor({
               onClick={() => imageInputRef.current?.click()}
               className="shrink-0 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
               style={{ background: 'var(--glass-subtle)' }}
-              aria-label="上传图片"
+              aria-label={t('editor:toolbar.uploadImageAria')}
             >
               🖼
             </button>
@@ -1435,7 +1465,7 @@ export function NoteEditor({
               className="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
               style={{ background: 'var(--brand-soft)', color: 'var(--brand)' }}
             >
-              完成
+              {t('editor:toolbar.done')}
             </button>
           </div>
         </div>

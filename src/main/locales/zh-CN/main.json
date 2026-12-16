@@ -1,0 +1,51 @@
+{
+  "menu": {
+    "about": "关于 AirNote",
+    "preferences": "偏好设置...",
+    "lockNow": "立即锁定",
+    "hide": "隐藏 AirNote",
+    "hideOthers": "隐藏其他",
+    "unhide": "全部显示",
+    "quit": "退出 AirNote",
+    "file": "文件",
+    "quickSearch": "快速搜索",
+    "closeWindow": "关闭窗口",
+    "edit": "编辑",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "拷贝",
+    "paste": "粘贴",
+    "pasteAndMatchStyle": "粘贴并匹配样式",
+    "selectAll": "全选",
+    "view": "视图",
+    "reload": "重新加载",
+    "toggleDevTools": "切换开发者工具",
+    "resetZoom": "实际大小",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "toggleFullscreen": "进入全屏幕",
+    "window": "窗口",
+    "minimize": "最小化",
+    "zoom": "缩放",
+    "front": "前置全部窗口"
+  },
+  "tray": {
+    "showApp": "显示 AirNote Personal",
+    "quickSearch": "快速搜索 (⌘K)",
+    "lockNow": "立即锁定 (⌘⇧L)",
+    "quit": "退出 AirNote"
+  },
+  "dialog": {
+    "exportArchiveTitle": "导出 AirNote 备份包",
+    "exportArchiveFilter": "AirNote Backup",
+    "pickArchiveTitle": "选择 AirNote 备份文件",
+    "exportMarkdownTitle": "导出为 Markdown",
+    "exportPdfTitle": "导出为 PDF"
+  },
+  "authPrompt": {
+    "unlockTouchId": "解锁 AirNote 本地笔记",
+    "resetPassword": "验证系统身份以重置 AirNote 锁屏口令",
+    "disableLock": "验证系统身份以关闭 AirNote 应用锁"
+  }
+}

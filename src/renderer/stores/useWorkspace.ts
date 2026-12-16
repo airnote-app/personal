@@ -6,23 +6,13 @@ import {
   type PageSummary,
   type SectionItem,
 } from '@shared/types';
-import { ApiError, notesApi } from '@client/api/client';
+import { notesApi } from '@client/api/client';
+import i18n from '@renderer/i18n';
+import { getErrorMessage } from '@renderer/i18n/errors';
+import { createDraftDrainController } from '@renderer/utils/asyncGuards';
+export { formatRelativeTime } from '@renderer/i18n/format';
 
 export type SyncStatus = 'synced' | 'dirty' | 'saving' | 'error';
-
-export function formatRelativeTime(ts: number): string {
-  const diff = Date.now() - ts;
-  if (diff < 60_000) return '刚刚';
-  if (diff < 3600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  const d = new Date(ts);
-  const now = new Date();
-  const hhmm = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (d.toDateString() === now.toDateString()) return `今天 ${hhmm}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `昨天 ${hhmm}`;
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-}
 
 function buildContentJsonFromText(text: string): string {
   if (!text) return '{"type":"doc","content":[]}';
@@ -56,12 +46,18 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const [activePage, setActivePage] = useState<PageDetail | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
 
-  const pendingDraftRef = useRef<PendingDraft | null>(null);
+  const drainRef = useRef(createDraftDrainController<PendingDraft>());
   const saveTimerRef = useRef<number | null>(null);
+  const pageLoadSeqRef = useRef(0);
+  const sectionLoadSeqRef = useRef(0);
+  const notebookLoadSeqRef = useRef(0);
+  const draftVersionRef = useRef(0);
+  const activePageRef = useRef(activePage);
+  activePageRef.current = activePage;
 
   const reportError = useCallback(
-    (err: unknown, fallback: string) => {
-      onToast(err instanceof ApiError ? err.message : fallback);
+    (err: unknown, fallbackKey: string) => {
+      onToast(getErrorMessage(err, fallbackKey));
     },
     [onToast],
   );
@@ -71,47 +67,62 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    pendingDraftRef.current = null;
+    drainRef.current.clear();
     setSyncStatus('synced');
   }, []);
 
-  const flushPendingSave = useCallback(async () => {
+  const flushPendingSave = useCallback(async (): Promise<boolean> => {
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
-    const draft = pendingDraftRef.current;
-    if (!draft) return;
-    pendingDraftRef.current = null;
-    setSyncStatus('saving');
-    try {
-      const { page } = await notesApi.updatePage(draft.pageId, {
-        title: draft.title,
-        contentText: draft.contentText,
-        contentJson: draft.contentJson,
-      });
+
+    const ok = await drainRef.current.flush(async (draft) => {
+      setSyncStatus('saving');
+      try {
+        const { page } = await notesApi.updatePage(draft.pageId, {
+          title: draft.title,
+          contentText: draft.contentText,
+          contentJson: draft.contentJson,
+        });
+        setPages((prev) =>
+          prev.map((p) =>
+            p.id === page.id
+              ? { ...p, title: page.title, preview: page.preview, updatedAt: page.updatedAt }
+              : p,
+          ),
+        );
+        setPinnedPages((prev) =>
+          prev.map((p) =>
+            p.id === page.id
+              ? { ...p, title: page.title, preview: page.preview, updatedAt: page.updatedAt }
+              : p,
+          ),
+        );
+        setActivePage((prev) =>
+          prev && prev.id === page.id ? { ...prev, updatedAt: page.updatedAt } : prev,
+        );
+        return true;
+      } catch {
+        setSyncStatus('error');
+        return false;
+      }
+    });
+
+    if (ok && !drainRef.current.hasPending()) {
       setSyncStatus('synced');
-      setPages((prev) =>
-        prev.map((p) =>
-          p.id === page.id
-            ? { ...p, title: page.title, preview: page.preview, updatedAt: page.updatedAt }
-            : p,
-        ),
-      );
-      setPinnedPages((prev) =>
-        prev.map((p) =>
-          p.id === page.id
-            ? { ...p, title: page.title, preview: page.preview, updatedAt: page.updatedAt }
-            : p,
-        ),
-      );
-      setActivePage((prev) =>
-        prev && prev.id === page.id ? { ...prev, updatedAt: page.updatedAt } : prev,
-      );
-    } catch {
-      setSyncStatus('error');
     }
+    return ok;
   }, []);
+
+  const ensureSavedBeforeAction = useCallback(async (): Promise<boolean> => {
+    const saved = await flushPendingSave();
+    if (!saved) {
+      onToast(i18n.t('workspace:toast.saveFailedStayOnPage'));
+      return false;
+    }
+    return true;
+  }, [flushPendingSave, onToast]);
 
   const refreshGlobalMeta = useCallback(async () => {
     const [nbRes, allSecRes, pinRes, trashRes] = await Promise.all([
@@ -133,8 +144,17 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   }, []);
 
   const loadPageDetail = useCallback(
-    async (pageId: string | null) => {
-      await flushPendingSave();
+    async (pageId: string | null, options?: { force?: boolean }) => {
+      if (
+        !options?.force &&
+        pageId !== null &&
+        activePageRef.current?.id === pageId
+      ) {
+        return activePageRef.current;
+      }
+      if (!(await ensureSavedBeforeAction())) return null;
+      const loadSeq = ++pageLoadSeqRef.current;
+      const startDraftVersion = draftVersionRef.current;
       setActivePageId(pageId);
       if (!pageId) {
         setActivePage(null);
@@ -143,20 +163,44 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
       }
       try {
         const { page } = await notesApi.getPage(pageId);
+        if (pageLoadSeqRef.current !== loadSeq) {
+          return null;
+        }
+        // Guard against a same-page reload response arriving after newer local edits
+        if (
+          activePageRef.current?.id === page.id &&
+          draftVersionRef.current !== startDraftVersion
+        ) {
+          return activePageRef.current;
+        }
+        // If user edited the previous page while this page was loading, flush before swapping
+        if (drainRef.current.hasPendingForOtherPage(page.id)) {
+          const preSwapOk = await ensureSavedBeforeAction();
+          if (!preSwapOk || pageLoadSeqRef.current !== loadSeq) {
+            setActivePageId(activePageRef.current?.id ?? null);
+            return null;
+          }
+        }
         setActivePage(page);
-        setSyncStatus('synced');
+        if (!drainRef.current.hasPending()) {
+          setSyncStatus('synced');
+        }
         return page;
       } catch (err) {
-        reportError(err, '加载页面失败');
+        if (pageLoadSeqRef.current !== loadSeq) {
+          return null;
+        }
+        reportError(err, 'workspace:errors.loadPage');
         return null;
       }
     },
-    [flushPendingSave, reportError],
+    [ensureSavedBeforeAction, reportError],
   );
 
   const loadSectionPages = useCallback(
     async (sectionId: string | null, preferredPageId?: string | null) => {
-      await flushPendingSave();
+      if (!(await ensureSavedBeforeAction())) return [];
+      const secSeq = ++sectionLoadSeqRef.current;
       setActiveSectionId(sectionId);
       if (!sectionId) {
         setPages([]);
@@ -165,6 +209,9 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         return [];
       }
       const { pages: nextPages } = await notesApi.listPages(sectionId);
+      if (sectionLoadSeqRef.current !== secSeq) {
+        return [];
+      }
       setPages(nextPages);
       const targetId =
         preferredPageId !== undefined
@@ -173,17 +220,24 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
       if (targetId && nextPages.some((p) => p.id === targetId)) {
         await loadPageDetail(targetId);
       } else {
+        if (drainRef.current.hasPending()) {
+          const preSwapOk = await ensureSavedBeforeAction();
+          if (!preSwapOk || sectionLoadSeqRef.current !== secSeq) {
+            return nextPages;
+          }
+        }
         setActivePageId(null);
         setActivePage(null);
       }
       return nextPages;
     },
-    [flushPendingSave, loadPageDetail],
+    [ensureSavedBeforeAction, loadPageDetail],
   );
 
   const selectNotebook = useCallback(
     async (notebookId: string | null, preferredSectionId?: string | null, preferredPageId?: string | null) => {
-      await flushPendingSave();
+      if (!(await ensureSavedBeforeAction())) return;
+      const nbSeq = ++notebookLoadSeqRef.current;
       setActiveNotebookId(notebookId);
       if (!notebookId) {
         setSections([]);
@@ -194,6 +248,9 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         return;
       }
       const { sections: nextSecs } = await notesApi.listSections(notebookId);
+      if (notebookLoadSeqRef.current !== nbSeq) {
+        return;
+      }
       setSections(nextSecs);
       const targetSecId =
         preferredSectionId && nextSecs.some((s) => s.id === preferredSectionId)
@@ -201,7 +258,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
           : (nextSecs[0]?.id ?? null);
       await loadSectionPages(targetSecId, preferredPageId);
     },
-    [flushPendingSave, loadSectionPages],
+    [ensureSavedBeforeAction, loadSectionPages],
   );
 
   // Initial load on authentication
@@ -227,7 +284,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         }
       })
       .catch((err) => {
-        if (!cancelled) reportError(err, '加载工作台数据失败');
+        if (!cancelled) reportError(err, 'workspace:errors.loadWorkspace');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -240,7 +297,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   // Flush pending draft on unload
   useEffect(() => {
     const onBeforeUnload = () => {
-      if (pendingDraftRef.current) {
+      if (drainRef.current.hasPending()) {
         void flushPendingSave();
       }
     };
@@ -250,6 +307,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
 
   const updateActivePageDraft = useCallback(
     (patch: { title?: string; contentJson?: string; contentText?: string }) => {
+      draftVersionRef.current += 1;
       setActivePage((prev) => {
         if (!prev) return prev;
         const nextTitle = patch.title ?? prev.title;
@@ -261,12 +319,12 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
             : prev.contentJson);
         const preview = nextText.replace(/\s+/g, ' ').trim().slice(0, 120);
 
-        pendingDraftRef.current = {
+        drainRef.current.enqueue({
           pageId: prev.id,
           title: nextTitle,
           contentJson: nextJson,
           contentText: nextText,
-        };
+        });
         setSyncStatus('dirty');
 
         if (saveTimerRef.current !== null) {
@@ -300,7 +358,9 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const createNotebook = useCallback(
     async (input?: { name?: string; icon?: string; color?: string }) => {
       try {
-        const defaultName = input?.name?.trim() || `新笔记本 ${notebooks.length + 1}`;
+        const defaultName =
+          input?.name?.trim() ||
+          i18n.t('workspace:notebook.newDefaultName', { index: notebooks.length + 1 });
         const color = input?.color || GEM_COLORS[notebooks.length % GEM_COLORS.length];
         const icon = input?.icon || '📓';
         const res = await notesApi.createNotebook({
@@ -308,13 +368,14 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
           icon,
           color,
           createDefaultSection: true,
+          defaultSectionName: i18n.t('workspace:section.defaultName'),
         });
         await refreshGlobalMeta();
         await selectNotebook(res.notebook.id, res.defaultSection?.id ?? null, null);
-        onToast(`✦ 已添加笔记本「${res.notebook.name}」`);
+        onToast(i18n.t('workspace:toast.notebookCreated', { name: res.notebook.name }));
         return res;
       } catch (err) {
-        reportError(err, '添加笔记本失败');
+        reportError(err, 'workspace:errors.createNotebook');
         return null;
       }
     },
@@ -326,10 +387,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
       try {
         const { notebook } = await notesApi.updateNotebook(id, patch);
         await refreshGlobalMeta();
-        onToast(`✦ 已更新笔记本「${notebook.name}」`);
+        onToast(i18n.t('workspace:toast.notebookUpdated', { name: notebook.name }));
         return notebook;
       } catch (err) {
-        reportError(err, '更新笔记本失败');
+        reportError(err, 'workspace:errors.updateNotebook');
         return null;
       }
     },
@@ -339,27 +400,29 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const deleteNotebook = useCallback(
     async (id: string) => {
       try {
-        await flushPendingSave();
+        if (!(await ensureSavedBeforeAction())) return false;
         await notesApi.deleteNotebook(id);
         const { notebooks: nextNbs } = await refreshGlobalMeta();
         if (activeNotebookId === id) {
           await selectNotebook(nextNbs[0]?.id ?? null);
         }
-        onToast('已删除笔记本');
+        onToast(i18n.t('workspace:toast.notebookDeleted'));
         return true;
       } catch (err) {
-        reportError(err, '删除笔记本失败');
+        reportError(err, 'workspace:errors.deleteNotebook');
         return false;
       }
     },
-    [activeNotebookId, flushPendingSave, refreshGlobalMeta, selectNotebook, onToast, reportError],
+    [activeNotebookId, ensureSavedBeforeAction, refreshGlobalMeta, selectNotebook, onToast, reportError],
   );
 
   const createSection = useCallback(
     async (notebookId: string, input?: { name?: string; color?: string }) => {
       try {
         const nbSections = allSections.filter((s) => s.notebookId === notebookId);
-        const name = input?.name?.trim() || `新分区 ${nbSections.length + 1}`;
+        const name =
+          input?.name?.trim() ||
+          i18n.t('workspace:section.newDefaultName', { index: nbSections.length + 1 });
         const color = input?.color || GEM_COLORS[nbSections.length % GEM_COLORS.length];
         const { section } = await notesApi.createSection(notebookId, { name, color });
         await refreshGlobalMeta();
@@ -368,10 +431,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
           setSections(nextSecs);
           await loadSectionPages(section.id, null);
         }
-        onToast(`✦ 已添加分区「${section.name}」`);
+        onToast(i18n.t('workspace:toast.sectionCreated', { name: section.name }));
         return section;
       } catch (err) {
-        reportError(err, '添加分区失败');
+        reportError(err, 'workspace:errors.createSection');
         return null;
       }
     },
@@ -392,10 +455,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
             ? { ...prev, sectionName: section.name, sectionColor: section.color }
             : prev,
         );
-        onToast(`✦ 已更新分区「${section.name}」`);
+        onToast(i18n.t('workspace:toast.sectionUpdated', { name: section.name }));
         return section;
       } catch (err) {
-        reportError(err, '更新分区失败');
+        reportError(err, 'workspace:errors.updateSection');
         return null;
       }
     },
@@ -405,7 +468,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const deleteSection = useCallback(
     async (id: string) => {
       try {
-        await flushPendingSave();
+        if (!(await ensureSavedBeforeAction())) return false;
         await notesApi.deleteSection(id);
         await refreshGlobalMeta();
         if (activeNotebookId) {
@@ -415,14 +478,14 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
             await loadSectionPages(nextSecs[0]?.id ?? null);
           }
         }
-        onToast('已删除分区');
+        onToast(i18n.t('workspace:toast.sectionDeleted'));
         return true;
       } catch (err) {
-        reportError(err, '删除分区失败');
+        reportError(err, 'workspace:errors.deleteSection');
         return false;
       }
     },
-    [activeNotebookId, activeSectionId, flushPendingSave, refreshGlobalMeta, loadSectionPages, onToast, reportError],
+    [activeNotebookId, activeSectionId, ensureSavedBeforeAction, refreshGlobalMeta, loadSectionPages, onToast, reportError],
   );
 
   const reorderSections = useCallback(
@@ -445,7 +508,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         setSections(res.sections);
         await refreshGlobalMeta();
       } catch (err) {
-        reportError(err, '调整分区顺序失败');
+        reportError(err, 'workspace:errors.reorderSections');
         const { sections: fresh } = await notesApi.listSections(notebookId).catch(() => ({ sections: [] }));
         if (fresh.length > 0) setSections(fresh);
       }
@@ -456,7 +519,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const createPage = useCallback(
     async (sectionId: string, parentPageId: string | null = null) => {
       try {
-        await flushPendingSave();
+        if (!(await ensureSavedBeforeAction())) return null;
         // Strictly empty title & empty body — placeholders render via input/textarea placeholder
         const { page } = await notesApi.createPage(sectionId, {
           title: '',
@@ -470,17 +533,28 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         const { pages: nextPages } = await notesApi.listPages(sectionId);
         setActiveSectionId(sectionId);
         setPages(nextPages);
+        if (drainRef.current.hasPendingForOtherPage(page.id)) {
+          const preSwapOk = await ensureSavedBeforeAction();
+          if (!preSwapOk) {
+            onToast(i18n.t('workspace:toast.pageCreatedStayOnCurrent'));
+            return page;
+          }
+        }
         setActivePageId(page.id);
         setActivePage(page);
-        setSyncStatus('synced');
-        onToast(parentPageId ? '✦ 已添加子页面' : '✦ 已添加页面');
+        if (!drainRef.current.hasPending()) {
+          setSyncStatus('synced');
+        }
+        onToast(
+          parentPageId ? i18n.t('workspace:toast.subpageCreated') : i18n.t('workspace:toast.pageCreated'),
+        );
         return page;
       } catch (err) {
-        reportError(err, '添加页面失败');
+        reportError(err, 'workspace:errors.createPage');
         return null;
       }
     },
-    [activeNotebookId, flushPendingSave, refreshGlobalMeta, onToast, reportError],
+    [activeNotebookId, ensureSavedBeforeAction, refreshGlobalMeta, onToast, reportError],
   );
 
   const togglePinPage = useCallback(
@@ -491,10 +565,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         setActivePage((prev) => (prev && prev.id === pageId ? { ...prev, isPinned: page.isPinned } : prev));
         const { pages: nextPinnedList } = await notesApi.listPinnedPages();
         setPinnedPages(nextPinnedList);
-        onToast(page.isPinned ? '★ 已星标置顶' : '已取消星标置顶');
+        onToast(page.isPinned ? i18n.t('workspace:toast.pinned') : i18n.t('workspace:toast.unpinned'));
         return page;
       } catch (err) {
-        reportError(err, '切换星标状态失败');
+        reportError(err, 'workspace:errors.togglePin');
         return null;
       }
     },
@@ -504,7 +578,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
   const movePageToSection = useCallback(
     async (pageId: string, targetSectionId: string) => {
       try {
-        await flushPendingSave();
+        if (!(await ensureSavedBeforeAction())) return null;
         const { page } = await notesApi.updatePage(pageId, { sectionId: targetSectionId });
         await refreshGlobalMeta();
         if (activeNotebookId) {
@@ -518,20 +592,24 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
             await loadPageDetail(nextPages[0]?.id ?? null);
           }
         }
-        onToast(`✦ 已移动至「${page.sectionName || '目标分区'}」`);
+        onToast(
+          i18n.t('workspace:toast.pageMoved', {
+            sectionName: page.sectionName || i18n.t('workspace:section.targetFallback'),
+          }),
+        );
         return page;
       } catch (err) {
-        reportError(err, '移动页面失败');
+        reportError(err, 'workspace:errors.movePage');
         return null;
       }
     },
-    [activeNotebookId, activeSectionId, activePageId, flushPendingSave, refreshGlobalMeta, loadPageDetail, onToast, reportError],
+    [activeNotebookId, activeSectionId, activePageId, ensureSavedBeforeAction, refreshGlobalMeta, loadPageDetail, onToast, reportError],
   );
 
   const softDeletePage = useCallback(
     async (pageId: string) => {
       try {
-        await flushPendingSave();
+        if (!(await ensureSavedBeforeAction())) return false;
         await notesApi.deletePage(pageId, false);
         await refreshGlobalMeta();
         if (activeNotebookId) {
@@ -548,14 +626,14 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
           setActivePageId(null);
           setActivePage(null);
         }
-        onToast('已移至回收站');
+        onToast(i18n.t('workspace:toast.movedToTrash'));
         return true;
       } catch (err) {
-        reportError(err, '删除页面失败');
+        reportError(err, 'workspace:errors.deletePage');
         return false;
       }
     },
-    [activeNotebookId, activeSectionId, activePageId, flushPendingSave, refreshGlobalMeta, loadPageDetail, onToast, reportError],
+    [activeNotebookId, activeSectionId, activePageId, ensureSavedBeforeAction, refreshGlobalMeta, loadPageDetail, onToast, reportError],
   );
 
   const restorePage = useCallback(
@@ -571,10 +649,14 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
           const { pages: nextPages } = await notesApi.listPages(activeSectionId);
           setPages(nextPages);
         }
-        onToast(`✦ 已恢复「${page.title || '无标题页面'}」`);
+        onToast(
+          i18n.t('workspace:toast.pageRestored', {
+            title: page.title || i18n.t('workspace:page.untitled'),
+          }),
+        );
         return page;
       } catch (err) {
-        reportError(err, '恢复页面失败');
+        reportError(err, 'workspace:errors.restorePage');
         return null;
       }
     },
@@ -586,10 +668,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
       try {
         await notesApi.deletePage(pageId, true);
         await refreshGlobalMeta();
-        onToast('已彻底删除页面');
+        onToast(i18n.t('workspace:toast.pageDeletedPermanently'));
         return true;
       } catch (err) {
-        reportError(err, '彻底删除失败');
+        reportError(err, 'workspace:errors.permanentDeletePage');
         return false;
       }
     },
@@ -600,10 +682,10 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
     try {
       const res = await notesApi.emptyTrash();
       await refreshGlobalMeta();
-      onToast(`已清空回收站（共 ${res.deletedCount} 页）`);
+      onToast(i18n.t('workspace:toast.trashEmptied', { count: res.deletedCount }));
       return true;
     } catch (err) {
-      reportError(err, '清空回收站失败');
+      reportError(err, 'workspace:errors.emptyTrash');
       return false;
     }
   }, [refreshGlobalMeta, onToast, reportError]);
@@ -627,7 +709,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         const res = await notesApi.reorderPages(sectionId, orderedIds);
         setPages(res.pages);
       } catch (err) {
-        reportError(err, '调整页面顺序失败');
+        reportError(err, 'workspace:errors.reorderPages');
         const { pages: fresh } = await notesApi.listPages(sectionId).catch(() => ({ pages: [] }));
         setPages(fresh);
       }
@@ -642,15 +724,16 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         activeNotebookId && nbs.some((n) => n.id === activeNotebookId)
           ? activeNotebookId
           : (nbs[0]?.id ?? null);
+      activePageRef.current = null;
       await selectNotebook(targetNbId);
     } catch (err) {
-      reportError(err, '刷新工作台数据失败');
+      reportError(err, 'workspace:errors.refreshWorkspace');
     }
   }, [activeNotebookId, refreshGlobalMeta, selectNotebook, reportError]);
 
   const jumpToPage = useCallback(
     async (notebookId: string, sectionId: string, pageId: string) => {
-      await flushPendingSave();
+      if (!(await ensureSavedBeforeAction())) return;
       if (notebookId !== activeNotebookId) {
         await selectNotebook(notebookId, sectionId, pageId);
       } else if (sectionId !== activeSectionId) {
@@ -659,7 +742,7 @@ export function useWorkspace(enabled: boolean, onToast: (msg: string) => void) {
         await loadPageDetail(pageId);
       }
     },
-    [activeNotebookId, activeSectionId, flushPendingSave, selectNotebook, loadSectionPages, loadPageDetail],
+    [activeNotebookId, activeSectionId, ensureSavedBeforeAction, selectNotebook, loadSectionPages, loadPageDetail],
   );
 
   const activeNotebook = notebooks.find((n) => n.id === activeNotebookId) ?? null;

@@ -31,6 +31,7 @@ export class ServiceError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    public readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ServiceError';
@@ -81,7 +82,7 @@ export class AttachmentService {
       .prepare('SELECT id FROM pages WHERE id = ? AND user_id = ?')
       .get(pageId, this.userId);
     if (!page) {
-      throw new ServiceError(404, 'NOT_FOUND', '页面不存在');
+      throw new ServiceError(404, 'NOT_FOUND', 'Page not found', { reason: 'page' });
     }
 
     const rows = this.db
@@ -103,15 +104,15 @@ export class AttachmentService {
       .prepare('SELECT id FROM pages WHERE id = ? AND user_id = ?')
       .get(pageId, this.userId);
     if (!page) {
-      throw new ServiceError(404, 'NOT_FOUND', '目标页面不存在');
+      throw new ServiceError(404, 'NOT_FOUND', 'Target page not found', { reason: 'page' });
     }
 
     const bytes = Buffer.from(input.data);
     if (bytes.byteLength === 0) {
-      throw new ServiceError(400, 'EMPTY_FILE', '不能上传空文件');
+      throw new ServiceError(400, 'EMPTY_FILE', 'Cannot upload an empty file');
     }
     if (bytes.byteLength > MAX_ATTACHMENT_BYTES) {
-      throw new ServiceError(413, 'FILE_TOO_LARGE', '单个附件不能超过 20 MB');
+      throw new ServiceError(413, 'FILE_TOO_LARGE', 'Attachment size exceeds 20 MB limit');
     }
 
     const id = generateId();
@@ -124,7 +125,7 @@ export class AttachmentService {
     const fullPath = path.resolve(this.uploadsDir, storageRelPath);
 
     if (!fullPath.startsWith(`${userDir}${path.sep}`)) {
-      throw new ServiceError(400, 'INVALID_PATH', '非法存储路径');
+      throw new ServiceError(400, 'INVALID_PATH', 'Invalid attachment storage path');
     }
 
     fs.writeFileSync(fullPath, bytes, { mode: 0o600 });

@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Fingerprint, KeyRound, Lock, ShieldCheck, ShieldOff } from 'lucide-react';
 import type { PrivacyLockStatus } from '@shared/types';
-import { ApiError, privacyApi } from '@renderer/api/client';
+import { privacyApi } from '@renderer/api/client';
+import { getErrorMessage } from '@renderer/i18n/errors';
 import { BrandLogo } from '@renderer/components/BrandLogo';
 
 interface LockScreenOverlayProps {
@@ -15,6 +17,7 @@ export function LockScreenOverlay({
   onStatusRefreshed,
   onUnlocked,
 }: LockScreenOverlayProps) {
+  const { t } = useTranslation(['privacy']);
   const [mode, setMode] = useState<'unlock' | 'forgot'>('unlock');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -27,8 +30,8 @@ export function LockScreenOverlay({
 
   const canTouchId = lockStatus.touchIdAvailable && lockStatus.touchIdEnabled;
   const authMethodLabel = lockStatus.touchIdAvailable
-    ? 'Touch ID 或 macOS 登录密码'
-    : 'macOS 登录密码';
+    ? t('privacy:lockScreen.authMethodBoth')
+    : t('privacy:lockScreen.authMethodPassword');
 
   useEffect(() => {
     if (mode === 'unlock') {
@@ -63,7 +66,7 @@ export function LockScreenOverlay({
       setPassword('');
       onUnlocked(next);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '解锁失败，请重试');
+      setError(getErrorMessage(err, t('privacy:lockScreen.errUnlockFailed')));
       inputRef.current?.select();
     } finally {
       setBusy(false);
@@ -78,7 +81,7 @@ export function LockScreenOverlay({
       const next = await privacyApi.unlockWithTouchId();
       onUnlocked(next);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Touch ID 解锁已取消');
+      setError(getErrorMessage(err, t('privacy:lockScreen.errTouchIdCancelled')));
     } finally {
       setBusy(false);
     }
@@ -89,11 +92,11 @@ export function LockScreenOverlay({
     if (busy) return;
     setError(null);
     if (newPassword.length < 4) {
-      setError('新锁屏口令至少为 4 位');
+      setError(t('privacy:lockScreen.errNewPasscodeMin'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('两次输入的新口令不一致');
+      setError(t('privacy:lockScreen.errPasscodeMismatch'));
       return;
     }
     setBusy(true);
@@ -101,9 +104,9 @@ export function LockScreenOverlay({
       const next = await privacyApi.resetPasswordWithSystemAuth(newPassword);
       setNewPassword('');
       setConfirmPassword('');
-      onUnlocked(next, '✦ 锁屏口令已重置并解锁');
+      onUnlocked(next, t('privacy:lockScreen.toastResetUnlocked'));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '系统身份验证未通过，请重试');
+      setError(getErrorMessage(err, t('privacy:lockScreen.errSystemAuthFailed')));
     } finally {
       setBusy(false);
     }
@@ -115,9 +118,9 @@ export function LockScreenOverlay({
     setError(null);
     try {
       const next = await privacyApi.disableLockWithSystemAuth();
-      onUnlocked(next, '✦ 已通过系统身份验证关闭应用锁');
+      onUnlocked(next, t('privacy:lockScreen.toastDisabledUnlocked'));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '系统身份验证未通过，请重试');
+      setError(getErrorMessage(err, t('privacy:lockScreen.errSystemAuthFailed')));
     } finally {
       setBusy(false);
     }
@@ -145,10 +148,10 @@ export function LockScreenOverlay({
         {mode === 'unlock' ? (
           <>
             <h2 className="mt-3 text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              AirNote 已锁定
+              {t('privacy:lockScreen.titleLocked')}
             </h2>
             <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              本地隐私保护已启用，请验证身份继续查看笔记
+              {t('privacy:lockScreen.subtitleLocked')}
             </p>
 
             <form onSubmit={(e) => void handlePasswordUnlock(e)} className="mt-6 w-full space-y-3">
@@ -160,7 +163,7 @@ export function LockScreenOverlay({
                   setPassword(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="输入锁屏口令..."
+                placeholder={t('privacy:lockScreen.passcodePlaceholder')}
                 className="w-full px-4 py-2.5 rounded-xl text-sm outline-none crystal-input"
                 autoComplete="current-password"
               />
@@ -175,7 +178,7 @@ export function LockScreenOverlay({
                 className="w-full py-2.5 rounded-xl text-sm font-semibold text-white btn-crystal-primary disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" />
-                {busy ? '正在验证...' : '口令解锁'}
+                {busy ? t('privacy:lockScreen.verifying') : t('privacy:lockScreen.unlockButton')}
               </button>
             </form>
 
@@ -188,7 +191,7 @@ export function LockScreenOverlay({
                 style={{ color: 'var(--text-primary)' }}
               >
                 <Fingerprint className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                使用 Touch ID 解锁
+                {t('privacy:lockScreen.touchIdButton')}
               </button>
             )}
 
@@ -199,18 +202,18 @@ export function LockScreenOverlay({
               className="mt-4 text-xs font-medium hover:underline cursor-pointer disabled:opacity-50"
               style={{ color: 'var(--text-secondary)' }}
             >
-              忘记锁屏口令？
+              {t('privacy:lockScreen.forgotLink')}
             </button>
           </>
         ) : (
           <>
             <h2 className="mt-3 text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-              重置锁屏口令
+              {t('privacy:lockScreen.titleForgot')}
             </h2>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {lockStatus.systemAuthAvailable
-                ? `提交后将弹出 ${authMethodLabel} 验证您的本机身份，验证通过后立即生效并解锁`
-                : '当前环境不支持系统身份验证，请完全退出应用后删除数据目录中的 preferences.json（不会影响本地笔记）'}
+                ? t('privacy:lockScreen.forgotAvailableDesc', { method: authMethodLabel })
+                : t('privacy:lockScreen.forgotUnavailableDesc')}
             </p>
 
             {lockStatus.systemAuthAvailable && (
@@ -226,7 +229,7 @@ export function LockScreenOverlay({
                     setNewPassword(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="设置新锁屏口令（至少 4 位）"
+                  placeholder={t('privacy:lockScreen.newPasscodePlaceholder')}
                   className="w-full px-4 py-2.5 rounded-xl text-sm outline-none crystal-input"
                   autoComplete="new-password"
                 />
@@ -237,7 +240,7 @@ export function LockScreenOverlay({
                     setConfirmPassword(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="再次确认新口令"
+                  placeholder={t('privacy:lockScreen.confirmPasscodePlaceholder')}
                   className="w-full px-4 py-2.5 rounded-xl text-sm outline-none crystal-input"
                   autoComplete="new-password"
                 />
@@ -252,7 +255,9 @@ export function LockScreenOverlay({
                   className="w-full py-2.5 rounded-xl text-sm font-semibold text-white btn-crystal-primary disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Fingerprint className="w-4 h-4" />
-                  {busy ? '正在等待系统验证...' : '验证身份并重设口令'}
+                  {busy
+                    ? t('privacy:lockScreen.waitingSystemAuth')
+                    : t('privacy:lockScreen.resetSubmit')}
                 </button>
 
                 <button
@@ -262,7 +267,7 @@ export function LockScreenOverlay({
                   className="w-full py-2.5 rounded-xl text-xs font-semibold crystal-pill flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-50 text-rose-500"
                 >
                   <ShieldOff className="w-3.5 h-3.5" />
-                  验证身份并直接关闭应用锁
+                  {t('privacy:lockScreen.disableWithAuth')}
                 </button>
               </form>
             )}
@@ -275,7 +280,7 @@ export function LockScreenOverlay({
               style={{ color: 'var(--text-secondary)' }}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              返回口令解锁
+              {t('privacy:lockScreen.backToUnlock')}
             </button>
           </>
         )}

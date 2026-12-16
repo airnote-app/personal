@@ -154,10 +154,12 @@ describe('PrivacyAndPrefsService', () => {
     service.enableLock('secret123', false);
     service.lockNow();
 
-    await expect(service.resetLockPasswordWithSystemAuth('newpass456')).rejects.toThrow(
-      '当前设备不支持系统身份验证',
-    );
-    await expect(service.disableLockWithSystemAuth()).rejects.toThrow('当前设备不支持系统身份验证');
+    await expect(service.resetLockPasswordWithSystemAuth('newpass456')).rejects.toMatchObject({
+      code: 'SYSTEM_AUTH_UNAVAILABLE',
+    });
+    await expect(service.disableLockWithSystemAuth()).rejects.toMatchObject({
+      code: 'SYSTEM_AUTH_UNAVAILABLE',
+    });
     expect(service.isLocked()).toBe(true);
   });
 
@@ -182,8 +184,8 @@ describe('PrivacyAndPrefsService', () => {
     expect(fs.existsSync(prefsFile)).toBe(true);
 
     // Wrong or missing password is rejected
-    expect(() => service.verifyCurrentPassword(undefined)).toThrow('当前锁屏口令不正确');
-    expect(() => service.verifyCurrentPassword('wrong')).toThrow('当前锁屏口令不正确');
+    expect(() => service.verifyCurrentPassword(undefined)).toThrow(/passcode/i);
+    expect(() => service.verifyCurrentPassword('wrong')).toThrow(/passcode/i);
     expect(() => service.verifyCurrentPassword('pass9999')).not.toThrow();
 
     // Reset to defaults clears prefs file, disables lock, and restores defaults

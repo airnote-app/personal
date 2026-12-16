@@ -3,17 +3,27 @@ import { z } from 'zod';
 const hexColorSchema = z
   .string()
   .trim()
-  .regex(/^#[0-9a-fA-F]{6}$/, '颜色格式须为 6 位十六进制色值');
+  .regex(/^#[0-9a-fA-F]{6}$/, 'validation.colorHex');
 
 export const createNotebookSchema = z.object({
-  name: z.string().trim().min(1, '请输入笔记本名称').max(80, '笔记本名称不能超过 80 个字符'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'validation.notebookNameRequired')
+    .max(80, 'validation.notebookNameMax'),
   icon: z.string().trim().min(1).max(16).optional(),
   color: hexColorSchema.optional(),
   createDefaultSection: z.boolean().optional().default(true),
+  defaultSectionName: z.string().trim().min(1).max(80).optional(),
 });
 
 export const updateNotebookSchema = z.object({
-  name: z.string().trim().min(1, '笔记本名称不能为空').max(80).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'validation.notebookNameEmpty')
+    .max(80, 'validation.notebookNameMax')
+    .optional(),
   icon: z.string().trim().min(1).max(16).optional(),
   color: hexColorSchema.optional(),
   sortOrder: z.number().int().min(0).optional(),
@@ -24,12 +34,21 @@ export const reorderIdsSchema = z.object({
 });
 
 export const createSectionSchema = z.object({
-  name: z.string().trim().min(1, '请输入分区名称').max(80, '分区名称不能超过 80 个字符'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'validation.sectionNameRequired')
+    .max(80, 'validation.sectionNameMax'),
   color: hexColorSchema.optional(),
 });
 
 export const updateSectionSchema = z.object({
-  name: z.string().trim().min(1, '分区名称不能为空').max(80).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'validation.sectionNameEmpty')
+    .max(80, 'validation.sectionNameMax')
+    .optional(),
   color: hexColorSchema.optional(),
   sortOrder: z.number().int().min(0).optional(),
   notebookId: z.string().min(1).optional(),
@@ -55,5 +74,22 @@ export const updatePageSchema = z.object({
 
 export const lockPasswordSchema = z
   .string()
-  .min(4, '锁屏口令至少为 4 位')
-  .max(128, '锁屏口令不能超过 128 位');
+  .min(4, 'validation.lockPasswordMin')
+  .max(128, 'validation.lockPasswordMax');
+
+export interface ValidationIssueDetail {
+  path: string;
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+export function extractZodValidationIssues(error: z.ZodError): ValidationIssueDetail[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.join('.'),
+    key: issue.message.startsWith('validation.') ? issue.message : 'validation.generic',
+  }));
+}
+
+export function validationErrorDetails(error: z.ZodError): { issues: ValidationIssueDetail[] } {
+  return { issues: extractZodValidationIssues(error) };
+}

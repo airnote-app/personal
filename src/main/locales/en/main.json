@@ -1,0 +1,51 @@
+{
+  "menu": {
+    "about": "About AirNote",
+    "preferences": "Settings…",
+    "lockNow": "Lock Now",
+    "hide": "Hide AirNote",
+    "hideOthers": "Hide Others",
+    "unhide": "Show All",
+    "quit": "Quit AirNote",
+    "file": "File",
+    "quickSearch": "Quick Search",
+    "closeWindow": "Close Window",
+    "edit": "Edit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "pasteAndMatchStyle": "Paste and Match Style",
+    "selectAll": "Select All",
+    "view": "View",
+    "reload": "Reload",
+    "toggleDevTools": "Toggle Developer Tools",
+    "resetZoom": "Actual Size",
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out",
+    "toggleFullscreen": "Toggle Full Screen",
+    "window": "Window",
+    "minimize": "Minimize",
+    "zoom": "Zoom",
+    "front": "Bring All to Front"
+  },
+  "tray": {
+    "showApp": "Show AirNote Personal",
+    "quickSearch": "Quick Search (⌘K)",
+    "lockNow": "Lock Now (⌘⇧L)",
+    "quit": "Quit AirNote"
+  },
+  "dialog": {
+    "exportArchiveTitle": "Export AirNote Backup",
+    "exportArchiveFilter": "AirNote Backup",
+    "pickArchiveTitle": "Choose AirNote Backup",
+    "exportMarkdownTitle": "Export as Markdown",
+    "exportPdfTitle": "Export as PDF"
+  },
+  "authPrompt": {
+    "unlockTouchId": "unlock your AirNote local notes",
+    "resetPassword": "reset your AirNote passcode",
+    "disableLock": "disable AirNote App Lock"
+  }
+}

@@ -8,8 +8,8 @@ import {
   nativeTheme,
   shell,
 } from 'electron';
+import { CLEAR_ALL_DATA_CONFIRM_PHRASES } from '../../shared/locales.js';
 import {
-  CLEAR_ALL_DATA_CONFIRM_PHRASE,
   LOCAL_USER_ID,
   type ClearAllLocalDataResult,
   type DesktopAppInfo,
@@ -23,8 +23,11 @@ import {
   updateNotebookSchema,
   updatePageSchema,
   updateSectionSchema,
+  validationErrorDetails,
 } from '../../shared/validators.js';
+import type { z } from 'zod';
 import type { ScopedDatabase } from '../db/scoped.js';
+import { getMainLocale, tMain } from '../i18n/index.js';
 import { type AttachmentService, ServiceError } from '../services/attachment-service.js';
 import { isPasswordProtectedArchive } from '../services/backup-archive.js';
 import type { BackupService } from '../services/backup-service.js';
@@ -55,7 +58,7 @@ function wrapHandler<TArgs extends unknown[], TResult>(
   ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<IpcEnvelope<TResult>> => {
     try {
       if (!options?.allowWhenLocked && options?.isLocked()) {
-        throw new ServiceError(423, 'APP_LOCKED', '应用已锁定，请先解锁');
+        throw new ServiceError(423, 'APP_LOCKED', 'Application is locked');
       }
       const data = await fn(...(args as TArgs));
       return { ok: true, data };
@@ -63,10 +66,15 @@ function wrapHandler<TArgs extends unknown[], TResult>(
       if (err instanceof ServiceError) {
         return {
           ok: false,
-          error: { status: err.status, code: err.code, message: err.message },
+          error: {
+            status: err.status,
+            code: err.code,
+            message: err.message,
+            ...(err.details !== undefined ? { details: err.details } : {}),
+          },
         };
       }
-      const message = err instanceof Error ? err.message : '内部处理失败';
+      const message = err instanceof Error ? err.message : 'Internal error';
       return {
         ok: false,
         error: { status: 500, code: 'INTERNAL_ERROR', message },
@@ -75,13 +83,15 @@ function wrapHandler<TArgs extends unknown[], TResult>(
   });
 }
 
-function parseOrThrow<T>(
-  schema: { safeParse: (input: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ message: string }> } } },
-  input: unknown,
-): T {
+function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
-    throw new ServiceError(400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || '参数校验失败');
+    throw new ServiceError(
+      400,
+      'VALIDATION_ERROR',
+      'Validation failed',
+      validationErrorDetails(parsed.error),
+    );
   }
   return parsed.data;
 }
@@ -108,7 +118,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (id: string, patch: unknown) => {
       const data = parseOrThrow(updateNotebookSchema, patch);
       const notebook = ctx.scopedDb.updateNotebook(id, data);
-      if (!notebook) throw new ServiceError(404, 'NOT_FOUND', '笔记本不存在');
+      if (!notebook) throw new ServiceError(404, 'NOT_FOUND', 'Notebook not found', { reason: 'notebook' });
       return { notebook };
     },
     guard,
@@ -128,7 +138,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:deleteNotebook',
     (id: string) => {
       const ok = ctx.scopedDb.deleteNotebook(id);
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '笔记本不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Notebook not found', { reason: 'notebook' });
       return { ok: true as const };
     },
     guard,
@@ -141,7 +151,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:listSections',
     (notebookId: string) => {
       const sections = ctx.scopedDb.listSections(notebookId);
-      if (!sections) throw new ServiceError(404, 'NOT_FOUND', '笔记本不存在');
+      if (!sections) throw new ServiceError(404, 'NOT_FOUND', 'Notebook not found', { reason: 'notebook' });
       return { sections };
     },
     guard,
@@ -152,7 +162,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (notebookId: string, input: unknown) => {
       const data = parseOrThrow(createSectionSchema, input);
       const section = ctx.scopedDb.createSection(notebookId, data);
-      if (!section) throw new ServiceError(404, 'NOT_FOUND', '目标笔记本不存在');
+      if (!section) throw new ServiceError(404, 'NOT_FOUND', 'Notebook not found', { reason: 'notebook' });
       return { section };
     },
     guard,
@@ -163,7 +173,11 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (id: string, patch: unknown) => {
       const data = parseOrThrow(updateSectionSchema, patch);
       const section = ctx.scopedDb.updateSection(id, data);
-      if (!section) throw new ServiceError(404, 'NOT_FOUND', '分区或目标笔记本不存在');
+      if (!section) {
+        throw new ServiceError(404, 'NOT_FOUND', 'Section or target notebook not found', {
+          reason: 'section_or_notebook',
+        });
+      }
       return { section };
     },
     guard,
@@ -174,7 +188,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (notebookId: string, orderedIds: string[]) => {
       const { orderedIds: validIds } = parseOrThrow(reorderIdsSchema, { orderedIds });
       const ok = ctx.scopedDb.reorderSections(notebookId, validIds);
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '笔记本不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Notebook not found', { reason: 'notebook' });
       return { ok: true as const, sections: ctx.scopedDb.listSections(notebookId) ?? [] };
     },
     guard,
@@ -184,7 +198,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:deleteSection',
     (id: string) => {
       const ok = ctx.scopedDb.deleteSection(id);
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '分区不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Section not found', { reason: 'section' });
       return { ok: true as const };
     },
     guard,
@@ -195,7 +209,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:listPages',
     (sectionId: string) => {
       const pages = ctx.scopedDb.listPages(sectionId);
-      if (!pages) throw new ServiceError(404, 'NOT_FOUND', '分区不存在');
+      if (!pages) throw new ServiceError(404, 'NOT_FOUND', 'Section not found', { reason: 'section' });
       return { pages };
     },
     guard,
@@ -206,7 +220,11 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (sectionId: string, input: unknown = {}) => {
       const data = parseOrThrow(createPageSchema, input);
       const page = ctx.scopedDb.createPage(sectionId, data);
-      if (!page) throw new ServiceError(404, 'NOT_FOUND', '目标分区或父页面不存在');
+      if (!page) {
+        throw new ServiceError(404, 'NOT_FOUND', 'Target section or parent page not found', {
+          reason: 'section_or_parent',
+        });
+      }
       return { page };
     },
     guard,
@@ -217,7 +235,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (sectionId: string, orderedIds: string[]) => {
       const { orderedIds: validIds } = parseOrThrow(reorderIdsSchema, { orderedIds });
       const ok = ctx.scopedDb.reorderPages(sectionId, validIds);
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '分区不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Section not found', { reason: 'section' });
       return { ok: true as const, pages: ctx.scopedDb.listPages(sectionId) ?? [] };
     },
     guard,
@@ -227,7 +245,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:getPage',
     (pageId: string) => {
       const page = ctx.scopedDb.getPage(pageId);
-      if (!page) throw new ServiceError(404, 'NOT_FOUND', '页面不存在');
+      if (!page) throw new ServiceError(404, 'NOT_FOUND', 'Page not found', { reason: 'page' });
       return { page };
     },
     guard,
@@ -238,7 +256,11 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     (pageId: string, patch: unknown) => {
       const data = parseOrThrow(updatePageSchema, patch);
       const page = ctx.scopedDb.updatePage(pageId, data);
-      if (!page) throw new ServiceError(404, 'NOT_FOUND', '页面或目标分区不存在');
+      if (!page) {
+        throw new ServiceError(404, 'NOT_FOUND', 'Page or target section not found', {
+          reason: 'page_or_section',
+        });
+      }
       return { page };
     },
     guard,
@@ -248,7 +270,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'notes:deletePage',
     (pageId: string, permanent = false) => {
       const ok = ctx.scopedDb.deletePage(pageId, Boolean(permanent));
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '页面不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Page not found', { reason: 'page' });
       return { ok: true as const, permanent: Boolean(permanent) };
     },
     guard,
@@ -299,7 +321,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'attachments:remove',
     (attachmentId: string) => {
       const ok = ctx.attachmentService.remove(attachmentId);
-      if (!ok) throw new ServiceError(404, 'NOT_FOUND', '附件不存在');
+      if (!ok) throw new ServiceError(404, 'NOT_FOUND', 'Attachment not found', { reason: 'attachment' });
       return { ok: true as const };
     },
     guard,
@@ -309,7 +331,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'attachments:saveAs',
     async (attachmentId: string) => {
       const file = ctx.attachmentService.readFile(attachmentId);
-      if (!file) throw new ServiceError(404, 'NOT_FOUND', '附件不存在');
+      if (!file) throw new ServiceError(404, 'NOT_FOUND', 'Attachment not found', { reason: 'attachment' });
       const win = ctx.getMainWindow();
       const saveResult = win
         ? await dialog.showSaveDialog(win, { defaultPath: file.row.filename })
@@ -422,14 +444,14 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       const defaultPath = `airnote-backup-${stamp}.airnote`;
       const saveResult = win
         ? await dialog.showSaveDialog(win, {
-            title: '导出 AirNote 备份包',
+            title: tMain('dialog.exportArchiveTitle'),
             defaultPath,
-            filters: [{ name: 'AirNote Backup', extensions: ['airnote'] }],
+            filters: [{ name: tMain('dialog.exportArchiveFilter'), extensions: ['airnote'] }],
           })
         : await dialog.showSaveDialog({
-            title: '导出 AirNote 备份包',
+            title: tMain('dialog.exportArchiveTitle'),
             defaultPath,
-            filters: [{ name: 'AirNote Backup', extensions: ['airnote'] }],
+            filters: [{ name: tMain('dialog.exportArchiveFilter'), extensions: ['airnote'] }],
           });
       if (saveResult.canceled || !saveResult.filePath) {
         return { exported: false };
@@ -447,14 +469,14 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       const win = ctx.getMainWindow();
       const pick = win
         ? await dialog.showOpenDialog(win, {
-            title: '选择 AirNote 备份文件',
+            title: tMain('dialog.pickArchiveTitle'),
             properties: ['openFile'],
-            filters: [{ name: 'AirNote Backup', extensions: ['airnote'] }],
+            filters: [{ name: tMain('dialog.exportArchiveFilter'), extensions: ['airnote'] }],
           })
         : await dialog.showOpenDialog({
-            title: '选择 AirNote 备份文件',
+            title: tMain('dialog.pickArchiveTitle'),
             properties: ['openFile'],
-            filters: [{ name: 'AirNote Backup', extensions: ['airnote'] }],
+            filters: [{ name: tMain('dialog.exportArchiveFilter'), extensions: ['airnote'] }],
           });
       if (pick.canceled || pick.filePaths.length === 0) {
         return { selected: false };
@@ -475,7 +497,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'backup:importArchive',
     (filePath: string, mode: 'merge' | 'overwrite', password?: string) => {
       if (!filePath || !fs.existsSync(filePath)) {
-        throw new ServiceError(400, 'FILE_NOT_FOUND', '所选备份文件不存在');
+        throw new ServiceError(400, 'FILE_NOT_FOUND', 'Selected backup file does not exist');
       }
       const buffer = fs.readFileSync(filePath);
       return ctx.backupService.importArchiveBuffer(buffer, mode, password?.trim() || undefined);
@@ -495,16 +517,21 @@ export function registerIpcHandlers(ctx: IpcContext): void {
   wrapHandler(
     'backup:clearAllData',
     (confirmPhrase: string, lockPassword?: string): ClearAllLocalDataResult => {
-      if (typeof confirmPhrase !== 'string' || confirmPhrase.trim() !== CLEAR_ALL_DATA_CONFIRM_PHRASE) {
+      const activeLocale = getMainLocale();
+      const expectedPhrase = CLEAR_ALL_DATA_CONFIRM_PHRASES[activeLocale];
+      if (typeof confirmPhrase !== 'string' || confirmPhrase.trim() !== expectedPhrase) {
         throw new ServiceError(
           400,
           'INVALID_CONFIRMATION',
-          `请输入“${CLEAR_ALL_DATA_CONFIRM_PHRASE}”以确认此危险操作`,
+          `Confirmation phrase mismatch (expected: ${expectedPhrase})`,
+          { reason: 'confirm_phrase_mismatch', params: { phrase: expectedPhrase } },
         );
       }
       ctx.privacyService.verifyCurrentPassword(lockPassword);
-      ctx.backupService.clearAllLocalData();
-      const { preferences, lockStatus } = ctx.privacyService.resetToDefaults();
+      ctx.backupService.clearAllLocalData(activeLocale);
+      const { preferences, lockStatus } = ctx.privacyService.resetToDefaults({
+        preserveLocale: true,
+      });
       ctx.onPreferencesApplied(preferences);
       ctx.onLockStateChanged(lockStatus.locked);
       return {
@@ -522,12 +549,12 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       const win = ctx.getMainWindow();
       const saveResult = win
         ? await dialog.showSaveDialog(win, {
-            title: '导出为 Markdown',
+            title: tMain('dialog.exportMarkdownTitle'),
             defaultPath: defaultFilename.endsWith('.md') ? defaultFilename : `${defaultFilename}.md`,
             filters: [{ name: 'Markdown', extensions: ['md'] }],
           })
         : await dialog.showSaveDialog({
-            title: '导出为 Markdown',
+            title: tMain('dialog.exportMarkdownTitle'),
             defaultPath: defaultFilename.endsWith('.md') ? defaultFilename : `${defaultFilename}.md`,
           });
       if (saveResult.canceled || !saveResult.filePath) {
@@ -543,9 +570,9 @@ export function registerIpcHandlers(ctx: IpcContext): void {
     'backup:exportPdf',
     async (defaultFilename: string) => {
       const win = ctx.getMainWindow();
-      if (!win) throw new ServiceError(500, 'NO_WINDOW', '窗口未就绪');
+      if (!win) throw new ServiceError(500, 'NO_WINDOW', 'Main window is not ready');
       const saveResult = await dialog.showSaveDialog(win, {
-        title: '导出为 PDF',
+        title: tMain('dialog.exportPdfTitle'),
         defaultPath: defaultFilename.endsWith('.pdf') ? defaultFilename : `${defaultFilename}.pdf`,
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       });
@@ -573,7 +600,18 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       nodeVersion: process.versions.node,
       dataDir: ctx.dataDir,
       resolvedTheme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light',
+      resolvedLocale: getMainLocale(),
     }),
+    open,
+  );
+
+  wrapHandler(
+    'system:relaunch',
+    () => {
+      app.relaunch();
+      app.quit();
+      return { ok: true as const };
+    },
     open,
   );
 
@@ -601,7 +639,7 @@ export function registerIpcHandlers(ctx: IpcContext): void {
       } catch {
         // Invalid URL ignored
       }
-      throw new ServiceError(400, 'INVALID_URL', '不支持打开该链接协议');
+      throw new ServiceError(400, 'INVALID_URL', 'Unsupported URL protocol');
     },
     open,
   );

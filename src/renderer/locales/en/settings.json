@@ -1,0 +1,47 @@
+{
+  "title": "Settings",
+  "closeAria": "Close settings",
+  "nav": {
+    "appearance": "Appearance",
+    "privacy": "Privacy & Lock",
+    "data": "Data & Backup",
+    "desktop": "Desktop",
+    "about": "About"
+  },
+  "appearance": {
+    "themeSection": "Theme",
+    "themeLightLabel": "Light",
+    "themeLightDesc": "Crisp light Liquid Crystal",
+    "themeDarkLabel": "Dark",
+    "themeDarkDesc": "Calm dark Liquid Crystal",
+    "themeSystemLabel": "System",
+    "themeSystemDesc": "Match macOS appearance",
+    "glowSection": "Glow intensity",
+    "glowVividLabel": "Vivid",
+    "glowVividDesc": "Full refraction highlights, sparkle bursts, and subtle sheen",
+    "glowSoftLabel": "Soft",
+    "glowSoftDesc": "Disable particles and sheen for distraction-free long writing",
+    "languageSection": "Language",
+    "languageSaved": "✦ Interface language updated",
+    "languageRestartHint": "UI, menus, and menu bar updated immediately. Native file dialog buttons take effect after restarting.",
+    "restartNow": "Restart now",
+    "restarting": "Saving & restarting...",
+    "restartSaveFailed": "Could not save your latest note edits. Restart was cancelled to protect your changes."
+  },
+  "desktop": {
+    "trayTitle": "Menu bar icon",
+    "trayDesc": "Keep AirNote in the macOS menu bar when closing the window for instant access",
+    "shortcutTitle": "Global quick-toggle shortcut (⌥ Space)",
+    "shortcutDesc": "Press Option + Space from any app to show or hide AirNote",
+    "shortcutsHeader": "Keyboard shortcuts",
+    "shortcutSearch": "Quick search",
+    "shortcutSettings": "Open settings",
+    "shortcutLock": "Lock app immediately",
+    "shortcutSlash": "Editor slash block menu"
+  },
+  "about": {
+    "appName": "AirNote Personal",
+    "versionBadge": "v{{version}} · Offline Desktop",
+    "description": "A lightweight, private, 100% offline desktop notebook. All notes, attachments, and SQLite FTS5 full-text search indexes stay strictly on your local device with zero network dependency."
+  }
+}

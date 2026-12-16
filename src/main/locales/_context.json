@@ -1,0 +1,6 @@
+{
+  "menu.*": "macOS native application menu labels. English uses Title Case per Apple HIG.",
+  "tray.*": "macOS menu bar icon (Tray) context menu labels.",
+  "dialog.*": "Native file open/save dialog titles.",
+  "authPrompt.*": "macOS Touch ID / LocalAuthentication system dialog reason strings (macOS prefixes 'AirNote Personal is trying to...' / 'Touch ID to...')."
+}

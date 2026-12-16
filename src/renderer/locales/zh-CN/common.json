@@ -1,0 +1,41 @@
+{
+  "time": {
+    "justNow": "刚刚",
+    "minutesAgo": "{{count}} 分钟前",
+    "today": "今天 {{time}}",
+    "yesterday": "昨天 {{time}}"
+  },
+  "actions": {
+    "cancel": "取消",
+    "confirm": "确认",
+    "save": "保存",
+    "saving": "保存中...",
+    "close": "关闭",
+    "back": "返回",
+    "copy": "复制",
+    "delete": "删除",
+    "loading": "加载中..."
+  },
+  "status": {
+    "booting": "正在启动本地工作台...",
+    "loadingNotes": "正在加载您的本地笔记...",
+    "unlocked": "✦ 已解锁 AirNote"
+  },
+  "theme": {
+    "lightName": "冰晶晨露",
+    "darkName": "星钻夜幕",
+    "systemName": "跟随系统",
+    "toastSwitched": "✦ 已切换为{{label}}",
+    "toastLightLabel": "冰晶晨露主题",
+    "toastDarkLabel": "星钻夜幕主题",
+    "toastSystemLabel": "跟随系统主题",
+    "toastGlowSoft": "已切换为柔和护眼光效",
+    "toastGlowVivid": "✦ 已切换为璀璨琉璃光效"
+  },
+  "language": {
+    "followSystem": "跟随系统",
+    "followSystemDesc": "自动匹配 macOS 系统语言",
+    "zhCN": "简体中文",
+    "en": "English"
+  }
+}

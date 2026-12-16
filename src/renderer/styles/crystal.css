@@ -984,3 +984,12 @@
   background: var(--brand-grad);
   box-shadow: var(--btn-glow);
 }
+
+/* English typography & overflow guards (zero impact on zh-CN) */
+:lang(en) {
+  overflow-wrap: break-word;
+}
+
+:lang(en) .airnote-tiptap {
+  line-height: 1.72;
+}

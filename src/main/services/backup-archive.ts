@@ -109,23 +109,43 @@ export function encodeAirNoteArchive(payload: AirNoteArchivePayload, userPasswor
   return Buffer.concat([magic, salt, iv, authTag, encrypted]);
 }
 
+export class BackupArchiveError extends Error {
+  constructor(
+    public readonly reason:
+      | 'corrupted_or_unsupported'
+      | 'invalid_format'
+      | 'password_required'
+      | 'wrong_password_or_tampered'
+      | 'corrupted_or_tampered'
+      | 'decompress_or_parse_failed'
+      | 'incompatible_schema',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'BackupArchiveError';
+  }
+}
+
 export function decodeAirNoteArchive(
   buffer: Buffer,
   userPassword?: string,
 ): AirNoteArchivePayload {
   const minBytes = 16 + SALT_BYTES + IV_BYTES + TAG_BYTES + 1;
   if (buffer.byteLength < minBytes) {
-    throw new Error('备份文件损坏或格式不受支持');
+    throw new BackupArchiveError(
+      'corrupted_or_unsupported',
+      'Backup archive is corrupted or unsupported',
+    );
   }
 
   const header = buffer.subarray(0, 16);
   const isV1 = header.equals(MAGIC_V1);
   const isV2 = header.equals(MAGIC_V2);
   if (!isV1 && !isV2) {
-    throw new Error('非有效的 AirNote 专用备份文件 (.airnote)');
+    throw new BackupArchiveError('invalid_format', 'Not a valid AirNote backup archive (.airnote)');
   }
   if (isV2 && (!userPassword || userPassword.length === 0)) {
-    throw new Error('ARCHIVE_PASSWORD_REQUIRED');
+    throw new BackupArchiveError('password_required', 'ARCHIVE_PASSWORD_REQUIRED');
   }
 
   let offset = 16;
@@ -145,7 +165,12 @@ export function decodeAirNoteArchive(
     decipher.setAuthTag(authTag);
     compressed = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   } catch {
-    throw new Error(isV2 ? '备份密码不正确或文件已被篡改' : '备份文件校验失败，可能已损坏或被篡改');
+    throw new BackupArchiveError(
+      isV2 ? 'wrong_password_or_tampered' : 'corrupted_or_tampered',
+      isV2
+        ? 'Incorrect backup password or file has been tampered with'
+        : 'Backup verification failed; file may be corrupted or tampered with',
+    );
   }
 
   let rawJson: unknown;
@@ -153,12 +178,15 @@ export function decodeAirNoteArchive(
     const jsonBuf = zlib.gunzipSync(compressed);
     rawJson = JSON.parse(jsonBuf.toString('utf8'));
   } catch {
-    throw new Error('备份文件解压或解析失败');
+    throw new BackupArchiveError(
+      'decompress_or_parse_failed',
+      'Failed to decompress or parse backup archive',
+    );
   }
 
   const parsed = airNoteArchivePayloadSchema.safeParse(rawJson);
   if (!parsed.success) {
-    throw new Error('备份文件数据结构不兼容');
+    throw new BackupArchiveError('incompatible_schema', 'Incompatible backup data schema');
   }
   return parsed.data;
 }

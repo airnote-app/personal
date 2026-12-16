@@ -1,5 +1,11 @@
+import {
+  CLEAR_ALL_DATA_CONFIRM_PHRASES,
+  type DesktopLocalePreference,
+  type Locale,
+} from './locales.js';
+
 export const LOCAL_USER_ID = 'local';
-export const CLEAR_ALL_DATA_CONFIRM_PHRASE = '清除全部数据';
+export const CLEAR_ALL_DATA_CONFIRM_PHRASE = CLEAR_ALL_DATA_CONFIRM_PHRASES['zh-CN'];
 
 export const GEM_COLORS = [
   '#6366F1', // 星海靛
@@ -110,6 +116,7 @@ export interface SearchResultItem {
 export interface DesktopPreferences {
   theme: ThemePreference;
   softGlow: boolean;
+  locale: DesktopLocalePreference;
   trayEnabled: boolean;
   globalShortcutEnabled: boolean;
   globalShortcut: string;
@@ -172,4 +179,5 @@ export interface DesktopAppInfo {
   nodeVersion: string;
   dataDir: string;
   resolvedTheme: 'light' | 'dark';
+  resolvedLocale: Locale;
 }

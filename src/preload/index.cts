@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('airnote', {
   onLocked: (listener: (locked: boolean) => void) => subscribe<boolean>('privacy:locked', listener),
   onSystemThemeChanged: (listener: (theme: 'light' | 'dark') => void) =>
     subscribe<'light' | 'dark'>('system:theme-changed', listener),
+  onLocaleChanged: (listener: (locale: 'zh-CN' | 'en') => void) =>
+    subscribe<'zh-CN' | 'en'>('system:locale-changed', listener),
   onWindowBlurChanged: (listener: (blurred: boolean) => void) =>
     subscribe<boolean>('window:blur-changed', listener),
   onMenuCommand: (listener: (command: 'search' | 'settings' | 'paste-plain') => void) =>

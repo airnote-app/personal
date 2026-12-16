@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,9 +15,14 @@ import {
   session,
   shell,
 } from 'electron';
+import {
+  resolveDesktopLocale,
+  type DesktopLocalePreference,
+} from '../shared/locales.js';
 import { LOCAL_USER_ID, type DesktopPreferences } from '../shared/types.js';
 import { initDatabase } from './db/client.js';
 import { createScopedDb } from './db/scoped.js';
+import { getMainLocale, setMainLocale, tMain } from './i18n/index.js';
 import { registerIpcHandlers } from './ipc/register-handlers.js';
 import { AttachmentService } from './services/attachment-service.js';
 import { BackupService } from './services/backup-service.js';
@@ -112,12 +118,19 @@ if (!gotSingleInstanceLock) {
     const backupsDir = path.join(dataDir, 'backups');
     const prefsPath = path.join(dataDir, 'preferences.json');
 
-    const db = initDatabase(dbPath, uploadsDir);
+    // Load preferences first so initial locale drives welcome workspace seeding & native menus
+    const privacyService = new PrivacyAndPrefsService(prefsPath, createMacOsSystemAuthProvider());
+    const initialLocale = resolveDesktopLocale(
+      privacyService.getPreferences().locale,
+      app.getPreferredSystemLanguages(),
+    );
+    setMainLocale(initialLocale);
+
+    const db = initDatabase(dbPath, uploadsDir, initialLocale);
     const scopedDb = createScopedDb(db, LOCAL_USER_ID);
     const searchService = new SqliteFts5SearchService(db);
     const attachmentService = new AttachmentService(db, uploadsDir, LOCAL_USER_ID);
     const backupService = new BackupService(db, dataDir, dbPath, uploadsDir, backupsDir);
-    const privacyService = new PrivacyAndPrefsService(prefsPath, createMacOsSystemAuthProvider());
 
     // Create a daily auto snapshot if none exists within the last 24h
     const existingSnapshots = backupService.listSnapshots();
@@ -206,6 +219,34 @@ if (!gotSingleInstanceLock) {
       );
     }
 
+    function buildTrayMenu(): Menu {
+      return Menu.buildFromTemplate([
+        { label: tMain('tray.showApp'), click: () => showAndFocusWindow() },
+        {
+          label: tMain('tray.quickSearch'),
+          click: () => {
+            showAndFocusWindow();
+            sendToRenderer('menu:command', 'search');
+          },
+        },
+        {
+          label: tMain('tray.lockNow'),
+          click: () => {
+            const status = privacyService.lockNow();
+            sendToRenderer('privacy:locked', status.locked);
+          },
+        },
+        { type: 'separator' },
+        {
+          label: tMain('tray.quit'),
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          },
+        },
+      ]);
+    }
+
     function applyTray(enabled: boolean): void {
       if (enabled && !tray) {
         const iconPath = resolveIconPath();
@@ -221,36 +262,31 @@ if (!gotSingleInstanceLock) {
             showAndFocusWindow();
           }
         });
-        tray.setContextMenu(
-          Menu.buildFromTemplate([
-            { label: '显示 AirNote Personal', click: () => showAndFocusWindow() },
-            {
-              label: '快速搜索 (⌘K)',
-              click: () => {
-                showAndFocusWindow();
-                sendToRenderer('menu:command', 'search');
-              },
-            },
-            {
-              label: '立即锁定 (⌘⇧L)',
-              click: () => {
-                const status = privacyService.lockNow();
-                sendToRenderer('privacy:locked', status.locked);
-              },
-            },
-            { type: 'separator' },
-            {
-              label: '退出 AirNote',
-              click: () => {
-                isQuitting = true;
-                app.quit();
-              },
-            },
-          ]),
-        );
+        tray.setContextMenu(buildTrayMenu());
+      } else if (enabled && tray) {
+        tray.setContextMenu(buildTrayMenu());
       } else if (!enabled && tray) {
         tray.destroy();
         tray = null;
+      }
+    }
+
+    function syncMacOsAppleLanguages(preference: DesktopLocalePreference): void {
+      if (process.platform !== 'darwin' || !app.isPackaged) return;
+      const bundleId = 'com.airnote.personal.desktop';
+      try {
+        if (preference === 'system') {
+          execFile('defaults', ['delete', bundleId, 'AppleLanguages'], () => {
+            // Best-effort cleanup
+          });
+        } else {
+          const macLang = preference === 'zh-CN' ? 'zh-Hans' : 'en';
+          execFile('defaults', ['write', bundleId, 'AppleLanguages', '-array', macLang], () => {
+            // Takes effect on next app launch for native NSOpenPanel/NSSavePanel buttons
+          });
+        }
+      } catch {
+        // Ignore
       }
     }
 
@@ -281,8 +317,24 @@ if (!gotSingleInstanceLock) {
       }
     }
 
+    let lastLocalePref: DesktopLocalePreference = privacyService.getPreferences().locale;
+
     function applyPreferences(prefs: DesktopPreferences): void {
       nativeTheme.themeSource = prefs.theme;
+      const nextResolvedLocale = resolveDesktopLocale(
+        prefs.locale,
+        app.getPreferredSystemLanguages(),
+      );
+      const localeChanged = nextResolvedLocale !== getMainLocale();
+      if (localeChanged) {
+        setMainLocale(nextResolvedLocale);
+        buildApplicationMenu();
+        sendToRenderer('system:locale-changed', nextResolvedLocale);
+      }
+      if (prefs.locale !== lastLocalePref) {
+        lastLocalePref = prefs.locale;
+        syncMacOsAppleLanguages(prefs.locale);
+      }
       applyTray(prefs.trayEnabled);
       applyGlobalShortcut(prefs);
     }
@@ -294,10 +346,10 @@ if (!gotSingleInstanceLock) {
               {
                 label: app.name,
                 submenu: [
-                  { role: 'about' as const, label: '关于 AirNote' },
+                  { role: 'about' as const, label: tMain('menu.about') },
                   { type: 'separator' as const },
                   {
-                    label: '偏好设置...',
+                    label: tMain('menu.preferences'),
                     accelerator: 'Command+,',
                     click: () => {
                       showAndFocusWindow();
@@ -305,7 +357,7 @@ if (!gotSingleInstanceLock) {
                     },
                   },
                   {
-                    label: '立即锁定',
+                    label: tMain('menu.lockNow'),
                     accelerator: 'CommandOrControl+Shift+L',
                     click: () => {
                       const status = privacyService.lockNow();
@@ -315,12 +367,12 @@ if (!gotSingleInstanceLock) {
                   { type: 'separator' as const },
                   { role: 'services' as const },
                   { type: 'separator' as const },
-                  { role: 'hide' as const, label: '隐藏 AirNote' },
-                  { role: 'hideOthers' as const, label: '隐藏其他' },
-                  { role: 'unhide' as const, label: '全部显示' },
+                  { role: 'hide' as const, label: tMain('menu.hide') },
+                  { role: 'hideOthers' as const, label: tMain('menu.hideOthers') },
+                  { role: 'unhide' as const, label: tMain('menu.unhide') },
                   { type: 'separator' as const },
                   {
-                    label: '退出 AirNote',
+                    label: tMain('menu.quit'),
                     accelerator: 'Command+Q',
                     click: () => {
                       isQuitting = true;
@@ -332,28 +384,28 @@ if (!gotSingleInstanceLock) {
             ]
           : []),
         {
-          label: '文件',
+          label: tMain('menu.file'),
           submenu: [
             {
-              label: '快速搜索',
+              label: tMain('menu.quickSearch'),
               accelerator: 'CommandOrControl+K',
               click: () => sendToRenderer('menu:command', 'search'),
             },
             { type: 'separator' as const },
-            { role: 'close' as const, label: '关闭窗口' },
+            { role: 'close' as const, label: tMain('menu.closeWindow') },
           ],
         },
         {
-          label: '编辑',
+          label: tMain('menu.edit'),
           submenu: [
-            { role: 'undo' as const, label: '撤销' },
-            { role: 'redo' as const, label: '重做' },
+            { role: 'undo' as const, label: tMain('menu.undo') },
+            { role: 'redo' as const, label: tMain('menu.redo') },
             { type: 'separator' as const },
-            { role: 'cut' as const, label: '剪切' },
-            { role: 'copy' as const, label: '拷贝' },
-            { role: 'paste' as const, label: '粘贴' },
+            { role: 'cut' as const, label: tMain('menu.cut') },
+            { role: 'copy' as const, label: tMain('menu.copy') },
+            { role: 'paste' as const, label: tMain('menu.paste') },
             {
-              label: '粘贴并匹配样式',
+              label: tMain('menu.pasteAndMatchStyle'),
               accelerator: process.platform === 'darwin' ? 'Alt+Shift+CmdOrCtrl+V' : 'Shift+CmdOrCtrl+V',
               click: (_menuItem, browserWindow) => {
                 const win =
@@ -363,29 +415,29 @@ if (!gotSingleInstanceLock) {
                 win.webContents.send('menu:command', 'paste-plain');
               },
             },
-            { role: 'selectAll' as const, label: '全选' },
+            { role: 'selectAll' as const, label: tMain('menu.selectAll') },
           ],
         },
         {
-          label: '视图',
+          label: tMain('menu.view'),
           submenu: [
-            { role: 'reload' as const, label: '重新加载' },
-            { role: 'toggleDevTools' as const, label: '切换开发者工具' },
+            { role: 'reload' as const, label: tMain('menu.reload') },
+            { role: 'toggleDevTools' as const, label: tMain('menu.toggleDevTools') },
             { type: 'separator' as const },
-            { role: 'resetZoom' as const, label: '实际大小' },
-            { role: 'zoomIn' as const, label: '放大' },
-            { role: 'zoomOut' as const, label: '缩小' },
+            { role: 'resetZoom' as const, label: tMain('menu.resetZoom') },
+            { role: 'zoomIn' as const, label: tMain('menu.zoomIn') },
+            { role: 'zoomOut' as const, label: tMain('menu.zoomOut') },
             { type: 'separator' as const },
-            { role: 'togglefullscreen' as const, label: '进入全屏幕' },
+            { role: 'togglefullscreen' as const, label: tMain('menu.toggleFullscreen') },
           ],
         },
         {
-          label: '窗口',
+          label: tMain('menu.window'),
           submenu: [
-            { role: 'minimize' as const, label: '最小化' },
-            { role: 'zoom' as const, label: '缩放' },
+            { role: 'minimize' as const, label: tMain('menu.minimize') },
+            { role: 'zoom' as const, label: tMain('menu.zoom') },
             { type: 'separator' as const },
-            { role: 'front' as const, label: '前置全部窗口' },
+            { role: 'front' as const, label: tMain('menu.front') },
           ],
         },
       ];

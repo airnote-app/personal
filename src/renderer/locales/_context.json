@@ -1,0 +1,12 @@
+{
+  "workspace:notebook.add": "Primary CTA button to add a notebook (matches OneNote terminology).",
+  "workspace:section.add": "Primary CTA button to add a section inside the current notebook.",
+  "workspace:page.add": "Primary CTA button to add a page inside the current section.",
+  "workspace:page.untitled": "Fallback display title when a page title is empty.",
+  "settings:appearance.themeLightLabel": "Light Liquid Crystal theme name (Chinese: '冰晶晨露').",
+  "settings:appearance.themeDarkLabel": "Dark Liquid Crystal theme name (Chinese: '星钻夜幕').",
+  "settings:appearance.glowVividLabel": "Full glow intensity preset (Chinese: '璀璨琉璃').",
+  "settings:appearance.glowSoftLabel": "Low-glare minimal glow preset (Chinese: '柔和护眼').",
+  "privacy:settings.privacyBlurTitle": "Blurs note body when window loses focus (Chinese: '窗口失焦时防窥模糊').",
+  "data:clearAll.phrasePlaceholder": "Typed confirmation phrase validated by main process against active locale ('清除全部数据' in zh-CN, 'CLEAR ALL DATA' in en)."
+}

@@ -1,4 +1,5 @@
-import { type FormEvent, type MouseEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   Archive,
@@ -8,6 +9,7 @@ import {
   EyeOff,
   Fingerprint,
   FolderOpen,
+  Globe,
   HardDrive,
   Info,
   Keyboard,
@@ -24,14 +26,21 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CLEAR_ALL_DATA_CONFIRM_PHRASE,
-  type BackupStorageInfo,
-  type DesktopAppInfo,
-  type DesktopPreferences,
-  type PrivacyLockStatus,
-  type ThemePreference,
+  CLEAR_ALL_DATA_CONFIRM_PHRASES,
+  LOCALE_OPTIONS,
+  type DesktopLocalePreference,
+} from '@shared/locales';
+import type {
+  BackupStorageInfo,
+  DesktopAppInfo,
+  DesktopPreferences,
+  PrivacyLockStatus,
+  ThemePreference,
 } from '@shared/types';
-import { ApiError, backupApi, privacyApi } from '@renderer/api/client';
+import { backupApi, privacyApi } from '@renderer/api/client';
+import { getActiveLocale } from '@renderer/i18n';
+import { getErrorMessage } from '@renderer/i18n/errors';
+import { formatDateTime } from '@renderer/i18n/format';
 import { BrandLogo } from '@renderer/components/BrandLogo';
 import { burstSparkles } from '@renderer/utils/effects';
 
@@ -42,6 +51,7 @@ interface SettingsModalProps {
   lockStatus: PrivacyLockStatus;
   appInfo: DesktopAppInfo | null;
   onUpdatePrefs: (patch: Partial<DesktopPreferences>, evt?: MouseEvent) => Promise<void>;
+  onRelaunchApp: () => Promise<void>;
   onLockStatusChanged: (status: PrivacyLockStatus) => void;
   onDataImported: () => Promise<void>;
   onClearAllData: (confirmPhrase: string, lockPassword?: string) => Promise<void>;
@@ -55,28 +65,40 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatDateTime(ts: number): string {
-  return new Date(ts).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export function SettingsModal({
   prefs,
   lockStatus,
   appInfo,
   onUpdatePrefs,
+  onRelaunchApp,
   onLockStatusChanged,
   onDataImported,
   onClearAllData,
   onClose,
   onToast,
 }: SettingsModalProps) {
+  const { t } = useTranslation(['settings', 'privacy', 'data', 'common']);
   const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [localeChangedInSession, setLocaleChangedInSession] = useState(false);
+  const initialLocaleRef = useRef<DesktopLocalePreference>(prefs.locale);
+  const [relaunching, setRelaunching] = useState(false);
+
+  const activeLocale = getActiveLocale();
+  const clearConfirmPhrase = CLEAR_ALL_DATA_CONFIRM_PHRASES[activeLocale];
+  const authMethodLabel = lockStatus.touchIdAvailable
+    ? t('privacy:lockScreen.authMethodBoth')
+    : t('privacy:lockScreen.authMethodPassword');
+
+  const handleSelectLocale = async (next: DesktopLocalePreference) => {
+    try {
+      await onUpdatePrefs({ locale: next });
+      if (next !== initialLocaleRef.current) {
+        setLocaleChangedInSession(true);
+      }
+    } catch (err) {
+      onToast(getErrorMessage(err));
+    }
+  };
 
   // Privacy tab state
   const [newPassword, setNewPassword] = useState('');
@@ -112,11 +134,11 @@ export function SettingsModal({
       const info = await backupApi.getInfo();
       setStorageInfo(info);
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '读取存储信息失败');
+      onToast(getErrorMessage(err, t('data:storage.errLoadInfo')));
     } finally {
       setLoadingStorage(false);
     }
-  }, [onToast]);
+  }, [onToast, t]);
 
   useEffect(() => {
     if (tab === 'data') {
@@ -150,11 +172,11 @@ export function SettingsModal({
     e.preventDefault();
     setPrivacyError(null);
     if (newPassword.length < 4) {
-      setPrivacyError('锁屏口令至少为 4 位');
+      setPrivacyError(t('privacy:settings.errPasscodeMin'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPrivacyError('两次输入的口令不一致');
+      setPrivacyError(t('privacy:settings.errPasscodeMismatch'));
       return;
     }
     setPrivacyBusy(true);
@@ -167,9 +189,9 @@ export function SettingsModal({
       setNewPassword('');
       setConfirmPassword('');
       setPrivacyAction('none');
-      onToast('已开启本地应用锁');
+      onToast(t('privacy:settings.toastEnabled'));
     } catch (err) {
-      setPrivacyError(err instanceof ApiError ? err.message : '开启失败');
+      setPrivacyError(getErrorMessage(err, t('privacy:settings.errEnableFailed')));
     } finally {
       setPrivacyBusy(false);
     }
@@ -179,11 +201,11 @@ export function SettingsModal({
     e.preventDefault();
     setPrivacyError(null);
     if (newPassword.length < 4) {
-      setPrivacyError('新口令至少为 4 位');
+      setPrivacyError(t('privacy:settings.errNewPasscodeMin'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPrivacyError('两次输入的新口令不一致');
+      setPrivacyError(t('privacy:settings.errNewPasscodeMismatch'));
       return;
     }
     setPrivacyBusy(true);
@@ -197,9 +219,13 @@ export function SettingsModal({
       setConfirmPassword('');
       setUseSystemAuthReset(false);
       setPrivacyAction('none');
-      onToast(useSystemAuthReset ? '已通过系统身份验证重置锁屏口令' : '锁屏口令已更新');
+      onToast(
+        useSystemAuthReset
+          ? t('privacy:settings.toastResetBySystemAuth')
+          : t('privacy:settings.toastPasscodeUpdated'),
+      );
     } catch (err) {
-      setPrivacyError(err instanceof ApiError ? err.message : '修改口令失败');
+      setPrivacyError(getErrorMessage(err, t('privacy:settings.errChangeFailed')));
     } finally {
       setPrivacyBusy(false);
     }
@@ -214,9 +240,9 @@ export function SettingsModal({
       onLockStatusChanged(next);
       setCurrentPassword('');
       setPrivacyAction('none');
-      onToast('已关闭本地应用锁');
+      onToast(t('privacy:settings.toastDisabled'));
     } catch (err) {
-      setPrivacyError(err instanceof ApiError ? err.message : '关闭失败');
+      setPrivacyError(getErrorMessage(err, t('privacy:settings.errDisableFailed')));
     } finally {
       setPrivacyBusy(false);
     }
@@ -231,9 +257,9 @@ export function SettingsModal({
       setCurrentPassword('');
       setUseSystemAuthReset(false);
       setPrivacyAction('none');
-      onToast('已通过系统身份验证关闭本地应用锁');
+      onToast(t('privacy:settings.toastDisabledBySystemAuth'));
     } catch (err) {
-      setPrivacyError(err instanceof ApiError ? err.message : '系统身份验证未通过');
+      setPrivacyError(getErrorMessage(err, t('privacy:settings.errSystemAuthFailed')));
     } finally {
       setPrivacyBusy(false);
     }
@@ -247,12 +273,12 @@ export function SettingsModal({
         setExportPassword('');
         onToast(
           exportPassword.trim()
-            ? '已导出密码加密的 .airnote 备份包'
-            : '已导出 .airnote 备份包',
+            ? t('data:archive.toastExportedEncrypted')
+            : t('data:archive.toastExported'),
         );
       }
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '导出备份失败');
+      onToast(getErrorMessage(err, t('data:archive.errExport')));
     } finally {
       setExporting(false);
     }
@@ -270,16 +296,13 @@ export function SettingsModal({
         setImportPassword('');
       }
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '选择文件失败');
+      onToast(getErrorMessage(err, t('data:archive.errPick')));
     }
   };
 
   const handleImportArchive = async (mode: 'merge' | 'overwrite') => {
     if (!pickedFile) return;
-    if (
-      mode === 'overwrite' &&
-      !window.confirm('覆盖恢复将清空当前本地笔记并替换为备份内容（操作前会自动生成一份本地快照）。确定继续吗？')
-    ) {
+    if (mode === 'overwrite' && !window.confirm(t('data:archive.overwriteConfirm'))) {
       return;
     }
     setImporting(true);
@@ -294,10 +317,14 @@ export function SettingsModal({
       await onDataImported();
       await loadStorageInfo();
       onToast(
-        `导入完成：${res.stats.notebooks} 个笔记本 · ${res.stats.pages} 篇页面 · ${res.stats.attachments} 个附件`,
+        t('data:archive.toastImported', {
+          notebooks: res.stats.notebooks,
+          pages: res.stats.pages,
+          attachments: res.stats.attachments,
+        }),
       );
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '导入备份失败');
+      onToast(getErrorMessage(err, t('data:archive.errImport')));
     } finally {
       setImporting(false);
     }
@@ -308,9 +335,9 @@ export function SettingsModal({
     try {
       await backupApi.createSnapshot();
       await loadStorageInfo();
-      onToast('已创建 SQLite 一致性本地快照');
+      onToast(t('data:snapshots.toastCreated'));
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : '创建快照失败');
+      onToast(getErrorMessage(err, t('data:snapshots.errCreate')));
     } finally {
       setCreatingSnapshot(false);
     }
@@ -333,7 +360,7 @@ export function SettingsModal({
   };
 
   const canSubmitClearAll =
-    clearConfirmInput.trim() === CLEAR_ALL_DATA_CONFIRM_PHRASE &&
+    clearConfirmInput.trim() === clearConfirmPhrase &&
     (!lockStatus.lockEnabled || clearLockPassword.length > 0) &&
     !clearingAll;
 
@@ -349,24 +376,39 @@ export function SettingsModal({
       );
       setClearModalOpen(false);
     } catch (err) {
-      setClearError(err instanceof ApiError ? err.message : '清除本地数据失败，请重试');
+      setClearError(getErrorMessage(err, t('data:clearAll.errClearFailed')));
     } finally {
       setClearingAll(false);
     }
   };
 
   const navItems: Array<{ id: SettingsTab; label: string; icon: typeof Palette }> = [
-    { id: 'appearance', label: '外观与主题', icon: Palette },
-    { id: 'privacy', label: '隐私与锁定', icon: Shield },
-    { id: 'data', label: '数据与备份', icon: Database },
-    { id: 'desktop', label: '桌面体验', icon: Keyboard },
-    { id: 'about', label: '关于', icon: Info },
+    { id: 'appearance', label: t('settings:nav.appearance'), icon: Palette },
+    { id: 'privacy', label: t('settings:nav.privacy'), icon: Shield },
+    { id: 'data', label: t('settings:nav.data'), icon: Database },
+    { id: 'desktop', label: t('settings:nav.desktop'), icon: Keyboard },
+    { id: 'about', label: t('settings:nav.about'), icon: Info },
   ];
 
   const themeOptions: Array<{ value: ThemePreference; label: string; desc: string; icon: typeof Sun }> = [
-    { value: 'light', label: '冰晶晨露', desc: '清透浅色琉璃', icon: Sun },
-    { value: 'dark', label: '星钻夜幕', desc: '深邃暗夜琉璃', icon: Moon },
-    { value: 'system', label: '跟随系统', desc: '自动匹配 macOS 外观', icon: Monitor },
+    {
+      value: 'light',
+      label: t('settings:appearance.themeLightLabel'),
+      desc: t('settings:appearance.themeLightDesc'),
+      icon: Sun,
+    },
+    {
+      value: 'dark',
+      label: t('settings:appearance.themeDarkLabel'),
+      desc: t('settings:appearance.themeDarkDesc'),
+      icon: Moon,
+    },
+    {
+      value: 'system',
+      label: t('settings:appearance.themeSystemLabel'),
+      desc: t('settings:appearance.themeSystemDesc'),
+      icon: Monitor,
+    },
   ];
 
   return (
@@ -386,7 +428,7 @@ export function SettingsModal({
           <div className="px-2 py-2 mb-2 flex items-center gap-2">
             <BrandLogo size="sm" />
             <span className="text-xs font-bold tracking-wide" style={{ color: 'var(--text-secondary)' }}>
-              偏好设置
+              {t('settings:title')}
             </span>
           </div>
           {navItems.map((item) => {
@@ -425,7 +467,7 @@ export function SettingsModal({
               onClick={onClose}
               className="w-8 h-8 rounded-xl flex items-center justify-center hover:opacity-80 cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
-              aria-label="关闭设置"
+              aria-label={t('settings:closeAria')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -437,7 +479,7 @@ export function SettingsModal({
               <>
                 <section className="space-y-3">
                   <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    主题模式
+                    {t('settings:appearance.themeSection')}
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     {themeOptions.map((opt) => {
@@ -477,7 +519,7 @@ export function SettingsModal({
 
                 <section className="space-y-3">
                   <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    琉璃光效
+                    {t('settings:appearance.glowSection')}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <button
@@ -495,10 +537,10 @@ export function SettingsModal({
                       }}
                     >
                       <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        <Sparkles className="w-4 h-4 text-indigo-500" /> 璀璨琉璃
+                        <Sparkles className="w-4 h-4 text-indigo-500" /> {t('settings:appearance.glowVividLabel')}
                       </div>
                       <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                        保留高光折射、星芒粒子与轻扫光反馈
+                        {t('settings:appearance.glowVividDesc')}
                       </p>
                     </button>
                     <button
@@ -513,13 +555,103 @@ export function SettingsModal({
                       }}
                     >
                       <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        <EyeOff className="w-4 h-4 text-emerald-500" /> 柔和护眼
+                        <EyeOff className="w-4 h-4 text-emerald-500" /> {t('settings:appearance.glowSoftLabel')}
                       </div>
                       <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                        关闭粒子与扫光，长时间写作更克制安静
+                        {t('settings:appearance.glowSoftDesc')}
                       </p>
                     </button>
                   </div>
+                </section>
+
+                <section className="space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    {t('settings:appearance.languageSection')}
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectLocale('system')}
+                      className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer border ${
+                        prefs.locale === 'system' ? 'ring-2 ring-indigo-500/50' : ''
+                      }`}
+                      style={{
+                        borderColor: prefs.locale === 'system' ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                        background: prefs.locale === 'system' ? 'var(--surface-hover)' : 'var(--surface-soft)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <Globe className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+                        {prefs.locale === 'system' && <Check className="w-3.5 h-3.5 text-indigo-500" />}
+                      </div>
+                      <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {t('common:language.followSystem')}
+                      </div>
+                      <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                        {t('common:language.followSystemDesc')}
+                      </div>
+                    </button>
+
+                    {LOCALE_OPTIONS.map((opt) => {
+                      const active = prefs.locale === opt.code;
+                      return (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          onClick={() => void handleSelectLocale(opt.code)}
+                          className={`p-3.5 rounded-2xl text-left transition-all cursor-pointer border ${
+                            active ? 'ring-2 ring-indigo-500/50' : ''
+                          }`}
+                          style={{
+                            borderColor: active ? 'var(--accent-primary)' : 'var(--border-subtle)',
+                            background: active ? 'var(--surface-hover)' : 'var(--surface-soft)',
+                          }}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <span
+                              className="text-[11px] font-bold px-1.5 py-0.5 rounded-md"
+                              style={{ background: 'var(--surface-card)', color: 'var(--accent-primary)' }}
+                            >
+                              {opt.shortLabel}
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-indigo-500" />}
+                          </div>
+                          <div className="text-sm font-semibold" lang={opt.code} style={{ color: 'var(--text-primary)' }}>
+                            {opt.nativeName}
+                          </div>
+                          <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                            {opt.code}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {localeChangedInSession && (
+                    <div
+                      className="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        background: 'var(--surface-soft)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      <span>{t('settings:appearance.languageRestartHint')}</span>
+                      <button
+                        type="button"
+                        disabled={relaunching}
+                        onClick={() => {
+                          setRelaunching(true);
+                          void onRelaunchApp().finally(() => setRelaunching(false));
+                        }}
+                        className="px-3 py-1 rounded-xl text-xs font-semibold crystal-pill shrink-0 cursor-pointer disabled:opacity-50"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
+                        {relaunching
+                          ? t('settings:appearance.restarting')
+                          : t('settings:appearance.restartNow')}
+                      </button>
+                    </div>
+                  )}
                 </section>
               </>
             )}
@@ -538,12 +670,12 @@ export function SettingsModal({
                       </div>
                       <div>
                         <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                          本地应用锁
+                          {t('privacy:settings.appLockTitle')}
                         </div>
                         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                           {lockStatus.lockEnabled
-                            ? '已开启 · 支持口令解锁与快捷键 ⌘⇧L 立即锁定'
-                            : '未开启 · 打开应用直接进入工作台'}
+                            ? t('privacy:settings.appLockEnabledDesc')
+                            : t('privacy:settings.appLockDisabledDesc')}
                         </div>
                       </div>
                     </div>
@@ -557,7 +689,7 @@ export function SettingsModal({
                           }}
                           className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
                         >
-                          开启应用锁
+                          {t('privacy:settings.enableButton')}
                         </button>
                       ) : (
                         <>
@@ -571,7 +703,7 @@ export function SettingsModal({
                             className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill cursor-pointer"
                             style={{ color: 'var(--text-primary)' }}
                           >
-                            修改口令
+                            {t('privacy:settings.changePasscodeButton')}
                           </button>
                           <button
                             type="button"
@@ -582,7 +714,7 @@ export function SettingsModal({
                             }}
                             className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-500 crystal-pill cursor-pointer"
                           >
-                            关闭
+                            {t('privacy:settings.disableButton')}
                           </button>
                         </>
                       )}
@@ -595,14 +727,14 @@ export function SettingsModal({
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="设置锁屏口令（至少 4 位）"
+                        placeholder={t('privacy:settings.setPasscodePlaceholder')}
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       <input
                         type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="再次确认口令"
+                        placeholder={t('privacy:settings.confirmPasscodePlaceholder')}
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       {privacyError && <div className="text-xs text-rose-500">{privacyError}</div>}
@@ -613,14 +745,14 @@ export function SettingsModal({
                           className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
                           style={{ color: 'var(--text-secondary)' }}
                         >
-                          取消
+                          {t('common:actions.cancel')}
                         </button>
                         <button
                           type="submit"
                           disabled={privacyBusy}
                           className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
                         >
-                          {privacyBusy ? '保存中...' : '确认开启'}
+                          {privacyBusy ? t('common:actions.saving') : t('privacy:settings.confirmEnable')}
                         </button>
                       </div>
                     </form>
@@ -633,7 +765,7 @@ export function SettingsModal({
                           type="password"
                           value={currentPassword}
                           onChange={(e) => setCurrentPassword(e.target.value)}
-                          placeholder="当前锁屏口令"
+                          placeholder={t('privacy:settings.currentPasscodePlaceholder')}
                           className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                         />
                       ) : (
@@ -647,9 +779,7 @@ export function SettingsModal({
                         >
                           <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
                           <span>
-                            提交后将通过{' '}
-                            {lockStatus.touchIdAvailable ? 'Touch ID 或 macOS 登录密码' : 'macOS 登录密码'}{' '}
-                            验证本机身份并重置口令
+                            {t('privacy:settings.systemAuthResetBanner', { method: authMethodLabel })}
                           </span>
                         </div>
                       )}
@@ -657,14 +787,14 @@ export function SettingsModal({
                         type="password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="新锁屏口令（至少 4 位）"
+                        placeholder={t('privacy:settings.newPasscodePlaceholder')}
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       <input
                         type="password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="再次确认新口令"
+                        placeholder={t('privacy:settings.confirmNewPasscodePlaceholder')}
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       {privacyError && <div className="text-xs text-rose-500">{privacyError}</div>}
@@ -681,8 +811,8 @@ export function SettingsModal({
                             style={{ color: 'var(--accent-primary)' }}
                           >
                             {useSystemAuthReset
-                              ? '改用当前口令验证'
-                              : '忘记当前口令？用系统身份验证'}
+                              ? t('privacy:settings.useCurrentPasscodeLink')
+                              : t('privacy:settings.forgotCurrentPasscodeLink')}
                           </button>
                         ) : (
                           <span />
@@ -697,7 +827,7 @@ export function SettingsModal({
                             className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            取消
+                            {t('common:actions.cancel')}
                           </button>
                           <button
                             type="submit"
@@ -706,11 +836,11 @@ export function SettingsModal({
                           >
                             {privacyBusy
                               ? useSystemAuthReset
-                                ? '等待系统验证...'
-                                : '更新中...'
+                                ? t('privacy:settings.waitingSystemAuth')
+                                : t('privacy:settings.updating')
                               : useSystemAuthReset
-                                ? '验证身份并重置'
-                                : '更新口令'}
+                                ? t('privacy:settings.verifyAndReset')
+                                : t('privacy:settings.updatePasscode')}
                           </button>
                         </div>
                       </div>
@@ -723,7 +853,7 @@ export function SettingsModal({
                         type="password"
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
-                        placeholder="输入当前口令以关闭应用锁"
+                        placeholder={t('privacy:settings.disablePasscodePlaceholder')}
                         className="w-full px-3 py-2 rounded-xl text-sm crystal-input outline-none"
                       />
                       {privacyError && <div className="text-xs text-rose-500">{privacyError}</div>}
@@ -736,7 +866,7 @@ export function SettingsModal({
                             className="text-xs font-medium hover:underline cursor-pointer"
                             style={{ color: 'var(--accent-primary)' }}
                           >
-                            忘记口令？用系统身份验证关闭
+                            {t('privacy:settings.forgotDisableLink')}
                           </button>
                         ) : (
                           <span />
@@ -748,14 +878,14 @@ export function SettingsModal({
                             className="px-3 py-1.5 rounded-xl text-xs crystal-pill cursor-pointer"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            取消
+                            {t('common:actions.cancel')}
                           </button>
                           <button
                             type="submit"
                             disabled={privacyBusy}
                             className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-500 cursor-pointer"
                           >
-                            确认关闭
+                            {t('privacy:settings.confirmDisable')}
                           </button>
                         </div>
                       </div>
@@ -774,7 +904,7 @@ export function SettingsModal({
                       <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
                       <div>
                         <div className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                          <span>允许使用 Touch ID 解锁</span>
+                          <span>{t('privacy:settings.touchIdTitle')}</span>
                           {!lockStatus.touchIdAvailable && (
                             <span
                               className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
@@ -783,14 +913,14 @@ export function SettingsModal({
                                 color: 'var(--text-secondary)',
                               }}
                             >
-                              当前不可用
+                              {t('privacy:settings.touchIdUnavailableBadge')}
                             </span>
                           )}
                         </div>
                         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                           {lockStatus.touchIdAvailable
-                            ? '锁屏界面可直接通过 macOS 指纹验证解锁'
-                            : '未检测到可用的触控 ID（合盖外接显示器、无触控 ID 键盘或未在系统设置中开启时不可用）'}
+                            ? t('privacy:settings.touchIdAvailableDesc')
+                            : t('privacy:settings.touchIdUnavailableDesc')}
                         </div>
                       </div>
                     </div>
@@ -809,10 +939,10 @@ export function SettingsModal({
                   >
                     <div>
                       <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        息屏或休眠时自动锁定
+                        {t('privacy:settings.lockOnSleepTitle')}
                       </div>
                       <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        合盖或系统锁屏后自动进入应用锁状态
+                        {t('privacy:settings.lockOnSleepDesc')}
                       </div>
                     </div>
                     <input
@@ -830,10 +960,10 @@ export function SettingsModal({
                   >
                     <div>
                       <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        闲置自动锁定
+                        {t('privacy:settings.autoLockTitle')}
                       </div>
                       <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        系统无操作达到指定时长后自动锁屏
+                        {t('privacy:settings.autoLockDesc')}
                       </div>
                     </div>
                     <select
@@ -842,11 +972,11 @@ export function SettingsModal({
                       onChange={(e) => void onUpdatePrefs({ autoLockMinutes: Number(e.target.value) })}
                       className="px-3 py-1.5 rounded-xl text-xs font-medium crystal-input outline-none"
                     >
-                      <option value={0}>不自动锁定</option>
-                      <option value={3}>3 分钟</option>
-                      <option value={5}>5 分钟</option>
-                      <option value={10}>10 分钟</option>
-                      <option value={30}>30 分钟</option>
+                      <option value={0}>{t('privacy:settings.autoLockOff')}</option>
+                      <option value={3}>{t('privacy:settings.autoLockMinutes', { minutes: 3 })}</option>
+                      <option value={5}>{t('privacy:settings.autoLockMinutes', { minutes: 5 })}</option>
+                      <option value={10}>{t('privacy:settings.autoLockMinutes', { minutes: 10 })}</option>
+                      <option value={30}>{t('privacy:settings.autoLockMinutes', { minutes: 30 })}</option>
                     </select>
                   </div>
 
@@ -856,10 +986,10 @@ export function SettingsModal({
                   >
                     <div>
                       <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        窗口失焦时防窥模糊
+                        {t('privacy:settings.privacyBlurTitle')}
                       </div>
                       <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        切换至其他应用或共享屏幕时自动模糊笔记正文（无需开启应用锁即可使用）
+                        {t('privacy:settings.privacyBlurDesc')}
                       </div>
                     </div>
                     <input
@@ -883,7 +1013,7 @@ export function SettingsModal({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       <HardDrive className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                      本地数据目录
+                      {t('data:storage.title')}
                     </div>
                     <button
                       type="button"
@@ -892,31 +1022,36 @@ export function SettingsModal({
                       style={{ color: 'var(--text-primary)' }}
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
-                      在 Finder 中打开
+                      {t('data:storage.openInFinder')}
                     </button>
                   </div>
                   <div
                     className="text-xs font-mono px-3 py-2 rounded-xl break-all"
                     style={{ background: 'var(--surface-card)', color: 'var(--text-secondary)' }}
                   >
-                    {storageInfo?.dataDir || appInfo?.dataDir || '加载中...'}
+                    {storageInfo?.dataDir || appInfo?.dataDir || t('common:actions.loading')}
                   </div>
                   {storageInfo && (
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       <div className="p-2.5 rounded-xl" style={{ background: 'var(--surface-card)' }}>
-                        <div style={{ color: 'var(--text-muted)' }}>笔记统计</div>
+                        <div style={{ color: 'var(--text-muted)' }}>{t('data:storage.notesStatsLabel')}</div>
                         <div className="font-semibold mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                          {storageInfo.notebookCount} 本 · {storageInfo.pageCount} 页
+                          {t('data:storage.notesStatsValue', {
+                            notebooks: storageInfo.notebookCount,
+                            pages: storageInfo.pageCount,
+                          })}
                         </div>
                       </div>
                       <div className="p-2.5 rounded-xl" style={{ background: 'var(--surface-card)' }}>
-                        <div style={{ color: 'var(--text-muted)' }}>数据库体积</div>
+                        <div style={{ color: 'var(--text-muted)' }}>{t('data:storage.dbSizeLabel')}</div>
                         <div className="font-semibold mt-0.5" style={{ color: 'var(--text-primary)' }}>
                           {formatBytes(storageInfo.dbSizeBytes)}
                         </div>
                       </div>
                       <div className="p-2.5 rounded-xl" style={{ background: 'var(--surface-card)' }}>
-                        <div style={{ color: 'var(--text-muted)' }}>本地附件 ({storageInfo.attachmentCount})</div>
+                        <div style={{ color: 'var(--text-muted)' }}>
+                          {t('data:storage.attachmentsLabel', { count: storageInfo.attachmentCount })}
+                        </div>
                         <div className="font-semibold mt-0.5" style={{ color: 'var(--text-primary)' }}>
                           {formatBytes(storageInfo.uploadsSizeBytes)}
                         </div>
@@ -931,17 +1066,17 @@ export function SettingsModal({
                 >
                   <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                     <Archive className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                    加密 .airnote 备份与迁移
+                    {t('data:archive.title')}
                   </div>
                   <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    打包全部笔记本、分区、页面与附件。留空密码使用默认加密信封；填写密码则使用 AES-256-GCM 独立口令加密，可放心存入网盘或 U 盘。
+                    {t('data:archive.desc')}
                   </p>
                   <div className="flex items-center gap-2">
                     <input
                       type="password"
                       value={exportPassword}
                       onChange={(e) => setExportPassword(e.target.value)}
-                      placeholder="可选：为备份包设置加密密码"
+                      placeholder={t('data:archive.exportPasswordPlaceholder')}
                       className="flex-1 px-3 py-2 rounded-xl text-xs crystal-input outline-none"
                     />
                     <button
@@ -951,14 +1086,16 @@ export function SettingsModal({
                       className="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-crystal-primary flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      {exporting ? '导出中...' : '导出备份包'}
+                      {exporting ? t('data:archive.exporting') : t('data:archive.exportButton')}
                     </button>
                   </div>
 
                   <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        {pickedFile ? `已选文件：${pickedFile.filename}` : '从 .airnote 备份恢复数据'}
+                        {pickedFile
+                          ? t('data:archive.pickedFile', { filename: pickedFile.filename })
+                          : t('data:archive.restorePrompt')}
                       </span>
                       <button
                         type="button"
@@ -967,7 +1104,7 @@ export function SettingsModal({
                         style={{ color: 'var(--text-primary)' }}
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        选择备份文件
+                        {t('data:archive.pickFileButton')}
                       </button>
                     </div>
 
@@ -978,7 +1115,7 @@ export function SettingsModal({
                             type="password"
                             value={importPassword}
                             onChange={(e) => setImportPassword(e.target.value)}
-                            placeholder="该备份已加密，请输入备份密码"
+                            placeholder={t('data:archive.importPasswordPlaceholder')}
                             className="w-full px-3 py-2 rounded-xl text-xs crystal-input outline-none"
                           />
                         )}
@@ -989,7 +1126,7 @@ export function SettingsModal({
                             onClick={() => void handleImportArchive('merge')}
                             className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
                           >
-                            {importing ? '导入中...' : '合并导入（保留现有）'}
+                            {importing ? t('data:archive.importing') : t('data:archive.mergeButton')}
                           </button>
                           <button
                             type="button"
@@ -997,7 +1134,7 @@ export function SettingsModal({
                             onClick={() => void handleImportArchive('overwrite')}
                             className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-rose-500 crystal-pill cursor-pointer"
                           >
-                            覆盖恢复
+                            {t('data:archive.overwriteButton')}
                           </button>
                         </div>
                       </div>
@@ -1012,10 +1149,10 @@ export function SettingsModal({
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        本地自动快照（SQLite WAL 热备份）
+                        {t('data:snapshots.title')}
                       </div>
                       <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                        每日自动生成一份一致性快照，最多保留最近 10 份
+                        {t('data:snapshots.desc')}
                       </div>
                     </div>
                     <button
@@ -1026,7 +1163,7 @@ export function SettingsModal({
                       style={{ color: 'var(--text-primary)' }}
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${creatingSnapshot ? 'animate-spin' : ''}`} />
-                      立即快照
+                      {t('data:snapshots.createButton')}
                     </button>
                   </div>
                   <div className="space-y-1.5 max-h-32 overflow-y-auto">
@@ -1045,7 +1182,7 @@ export function SettingsModal({
                       ))
                     ) : (
                       <div className="text-xs py-2 text-center" style={{ color: 'var(--text-muted)' }}>
-                        暂无快照记录
+                        {t('data:snapshots.empty')}
                       </div>
                     )}
                   </div>
@@ -1063,13 +1200,13 @@ export function SettingsModal({
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-sm font-bold text-rose-500">
                         <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>危险操作 · 清除全部本地数据</span>
+                        <span>{t('data:clearAll.sectionTitle')}</span>
                         <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">
-                          不可恢复
+                          {t('data:clearAll.irreversibleBadge')}
                         </span>
                       </div>
                       <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                        彻底销毁本机全部笔记本、分区、页面（含回收站）、本地图片附件、全部历史快照以及应用锁与偏好设置，并将 AirNote 恢复为全新初始状态。
+                        {t('data:clearAll.sectionDesc')}
                       </p>
                     </div>
                     <button
@@ -1078,7 +1215,7 @@ export function SettingsModal({
                       className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      清除全部本地数据
+                      {t('data:clearAll.triggerButton')}
                     </button>
                   </div>
                 </section>
@@ -1094,10 +1231,10 @@ export function SettingsModal({
                 >
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      菜单栏常驻图标
+                      {t('settings:desktop.trayTitle')}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      关闭窗口时保留在 macOS 顶部菜单栏，随时一键呼出
+                      {t('settings:desktop.trayDesc')}
                     </div>
                   </div>
                   <input
@@ -1114,10 +1251,10 @@ export function SettingsModal({
                 >
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      全局呼出快捷键（⌥ Space）
+                      {t('settings:desktop.shortcutTitle')}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      在任意应用中按 Option + Space 快速显示或隐藏 AirNote 窗口
+                      {t('settings:desktop.shortcutDesc')}
                     </div>
                   </div>
                   <input
@@ -1133,20 +1270,24 @@ export function SettingsModal({
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)', color: 'var(--text-secondary)' }}
                 >
                   <div className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-                    常用快捷键
+                    {t('settings:desktop.shortcutsHeader')}
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘K</kbd> 全局全文搜索
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘K</kbd>{' '}
+                      {t('settings:desktop.shortcutSearch')}
                     </div>
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘,</kbd> 打开偏好设置
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘,</kbd>{' '}
+                      {t('settings:desktop.shortcutSettings')}
                     </div>
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘⇧L</kbd> 立即锁定应用
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘⇧L</kbd>{' '}
+                      {t('settings:desktop.shortcutLock')}
                     </div>
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">/</kbd> 编辑器斜杠命令菜单
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">/</kbd>{' '}
+                      {t('settings:desktop.shortcutSlash')}
                     </div>
                   </div>
                 </div>
@@ -1158,13 +1299,13 @@ export function SettingsModal({
               <section className="flex flex-col items-center text-center py-6 space-y-3">
                 <BrandLogo size="lg" />
                 <div className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                  AirNote Desktop
+                  {t('settings:about.appName')}
                 </div>
                 <div className="text-xs px-3 py-1 rounded-full crystal-pill font-mono" style={{ color: 'var(--accent-primary)' }}>
-                  v{appInfo?.version || __APP_VERSION__} · 纯离线单机版
+                  {t('settings:about.versionBadge', { version: appInfo?.version || __APP_VERSION__ })}
                 </div>
                 <p className="text-xs max-w-md leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  轻盈、私密、完全离线的本地桌面记事本。所有笔记、图片附件与 SQLite FTS5 全文索引均安全存储在您的本机设备中，零网络依赖、零云端上传。
+                  {t('settings:about.description')}
                 </p>
                 {appInfo && (
                   <div className="pt-4 text-[11px] font-mono space-y-1" style={{ color: 'var(--text-muted)' }}>
@@ -1211,10 +1352,10 @@ export function SettingsModal({
                 </div>
                 <div>
                   <h4 id="clear-all-data-title" className="text-base font-bold text-rose-500">
-                    极高风险：永久清除全部本地数据
+                    {t('data:clearAll.modalTitle')}
                   </h4>
                   <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    请仔细确认后果后再执行此操作
+                    {t('data:clearAll.modalSubtitle')}
                   </p>
                 </div>
               </div>
@@ -1224,7 +1365,7 @@ export function SettingsModal({
                 onClick={closeClearAllModal}
                 className="w-8 h-8 rounded-xl flex items-center justify-center hover:opacity-80 cursor-pointer disabled:opacity-40"
                 style={{ color: 'var(--text-secondary)' }}
-                aria-label="取消清除"
+                aria-label={t('data:clearAll.cancelAria')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1242,10 +1383,10 @@ export function SettingsModal({
               >
                 <div className="font-bold text-rose-500 flex items-center gap-1.5 text-sm">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>此操作无法撤销，数据一旦清除将永久丢失且不可找回！</span>
+                  <span>{t('data:clearAll.warningHeading')}</span>
                 </div>
                 <p style={{ color: 'var(--text-primary)' }}>
-                  AirNote 单机版为纯离线软件，不会在云端保存任何副本。继续执行将立即永久擦除以下全部本地内容：
+                  {t('data:clearAll.warningBody')}
                 </p>
               </div>
 
@@ -1261,37 +1402,45 @@ export function SettingsModal({
                 <li className="flex items-start gap-2">
                   <span className="text-rose-500 font-bold">•</span>
                   <span>
-                    <strong>全部笔记本与页面：</strong>
+                    <strong>{t('data:clearAll.itemNotesStrong')}</strong>
                     {storageInfo
-                      ? `${storageInfo.notebookCount} 个笔记本、${storageInfo.pageCount} 篇页面${
-                          storageInfo.trashPageCount > 0 ? `（另含回收站 ${storageInfo.trashPageCount} 篇）` : ''
-                        }`
-                      : '当前所有笔记与回收站内容'}
+                      ? t('data:clearAll.itemNotesStats', {
+                          notebooks: storageInfo.notebookCount,
+                          pages: storageInfo.pageCount,
+                          trash:
+                            storageInfo.trashPageCount > 0
+                              ? t('data:clearAll.itemNotesTrash', { count: storageInfo.trashPageCount })
+                              : '',
+                        })
+                      : t('data:clearAll.itemNotesFallback')}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-rose-500 font-bold">•</span>
                   <span>
-                    <strong>全部本地附件与图片：</strong>
+                    <strong>{t('data:clearAll.itemAttachmentsStrong')}</strong>
                     {storageInfo
-                      ? `${storageInfo.attachmentCount} 个文件（共 ${formatBytes(storageInfo.uploadsSizeBytes)}）`
-                      : '所有已插入的图片与附件文件'}
+                      ? t('data:clearAll.itemAttachmentsStats', {
+                          count: storageInfo.attachmentCount,
+                          size: formatBytes(storageInfo.uploadsSizeBytes),
+                        })
+                      : t('data:clearAll.itemAttachmentsFallback')}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-rose-500 font-bold">•</span>
                   <span>
-                    <strong>全部本地历史快照：</strong>
+                    <strong>{t('data:clearAll.itemSnapshotsStrong')}</strong>
                     {storageInfo
-                      ? `${storageInfo.snapshots.length} 份 SQLite 自动/手动快照也将被一并删除`
-                      : '所有自动及手动 SQLite 备份快照'}
+                      ? t('data:clearAll.itemSnapshotsStats', { count: storageInfo.snapshots.length })
+                      : t('data:clearAll.itemSnapshotsFallback')}
                   </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <span className="text-rose-500 font-bold">•</span>
                   <span>
-                    <strong>应用锁与偏好设置：</strong>
-                    关闭本地应用锁并重置主题、快捷键等全部设置为出厂默认
+                    <strong>{t('data:clearAll.itemPrefsStrong')}</strong>
+                    {t('data:clearAll.itemPrefsDesc')}
                   </span>
                 </li>
               </ul>
@@ -1305,7 +1454,9 @@ export function SettingsModal({
                 }}
               >
                 <span style={{ color: 'var(--text-secondary)' }}>
-                  还没备份？强烈建议在清除前先导出 <code className="font-mono">.airnote</code> 备份包
+                  {t('data:clearAll.backupPromptPrefix')}
+                  <code className="font-mono">.airnote</code>
+                  {t('data:clearAll.backupPromptSuffix')}
                 </span>
                 <button
                   type="button"
@@ -1315,7 +1466,7 @@ export function SettingsModal({
                   style={{ color: 'var(--accent-primary)' }}
                 >
                   <Download className="w-3.5 h-3.5" />
-                  {exporting ? '导出中...' : '先导出备份'}
+                  {exporting ? t('data:archive.exporting') : t('data:clearAll.exportFirstButton')}
                 </button>
               </div>
 
@@ -1323,7 +1474,7 @@ export function SettingsModal({
               {lockStatus.lockEnabled && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    验证当前锁屏口令
+                    {t('data:clearAll.passcodeLabel')}
                   </label>
                   <input
                     type="password"
@@ -1332,7 +1483,7 @@ export function SettingsModal({
                       setClearLockPassword(e.target.value);
                       if (clearError) setClearError(null);
                     }}
-                    placeholder="请输入当前本地应用锁口令"
+                    placeholder={t('data:clearAll.passcodePlaceholder')}
                     disabled={clearingAll}
                     className="w-full px-3.5 py-2.5 rounded-xl text-sm crystal-input outline-none"
                   />
@@ -1342,11 +1493,11 @@ export function SettingsModal({
               {/* Typed Confirmation Phrase */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  为防止误操作，请手动输入{' '}
+                  {t('data:clearAll.phraseLabelPrefix')}
                   <code className="px-1.5 py-0.5 rounded-md font-mono font-bold text-rose-500 bg-rose-500/12 border border-rose-500/30 select-all">
-                    {CLEAR_ALL_DATA_CONFIRM_PHRASE}
-                  </code>{' '}
-                  以确认：
+                    {clearConfirmPhrase}
+                  </code>
+                  {t('data:clearAll.phraseLabelSuffix')}
                 </label>
                 <input
                   type="text"
@@ -1357,7 +1508,7 @@ export function SettingsModal({
                     setClearConfirmInput(e.target.value);
                     if (clearError) setClearError(null);
                   }}
-                  placeholder={`请输入「${CLEAR_ALL_DATA_CONFIRM_PHRASE}」`}
+                  placeholder={t('data:clearAll.phrasePlaceholder', { phrase: clearConfirmPhrase })}
                   disabled={clearingAll}
                   className="w-full px-3.5 py-2.5 rounded-xl text-sm crystal-input outline-none"
                 />
@@ -1377,7 +1528,7 @@ export function SettingsModal({
                   className="px-4 py-2 rounded-xl text-xs font-semibold crystal-pill cursor-pointer disabled:opacity-40"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  取消（保留数据）
+                  {t('data:clearAll.cancelKeepData')}
                 </button>
                 <button
                   type="submit"
@@ -1385,7 +1536,7 @@ export function SettingsModal({
                   className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  {clearingAll ? '正在彻底清除...' : '确认永久清除全部数据'}
+                  {clearingAll ? t('data:clearAll.clearing') : t('data:clearAll.confirmButton')}
                 </button>
               </div>
             </form>

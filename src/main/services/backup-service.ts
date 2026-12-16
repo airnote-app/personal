@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { DEFAULT_LOCALE, type Locale } from '../../shared/locales.js';
 import {
   LOCAL_USER_ID,
   type BackupStorageInfo,
@@ -12,6 +13,7 @@ import { ensureUserUploadDir } from '../db/scoped.js';
 import { ServiceError } from './attachment-service.js';
 import {
   type AirNoteArchivePayload,
+  BackupArchiveError,
   decodeAirNoteArchive,
   encodeAirNoteArchive,
 } from './backup-archive.js';
@@ -209,11 +211,20 @@ export class BackupService {
     try {
       payload = decodeAirNoteArchive(archiveBuffer, password);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '备份解析失败';
-      if (msg === 'ARCHIVE_PASSWORD_REQUIRED') {
-        throw new ServiceError(400, 'ARCHIVE_PASSWORD_REQUIRED', '该备份文件已加密，请输入备份密码');
+      if (err instanceof BackupArchiveError && err.reason === 'password_required') {
+        throw new ServiceError(
+          400,
+          'ARCHIVE_PASSWORD_REQUIRED',
+          'Backup archive is password-protected',
+        );
       }
-      throw new ServiceError(400, 'INVALID_ARCHIVE', msg);
+      const msg = err instanceof Error ? err.message : 'Failed to parse backup archive';
+      throw new ServiceError(
+        400,
+        'INVALID_ARCHIVE',
+        msg,
+        err instanceof BackupArchiveError ? { reason: err.reason } : undefined,
+      );
     }
 
     if (mode === 'overwrite' && this.dbPath !== ':memory:') {
@@ -370,7 +381,7 @@ export class BackupService {
   /**
    * 永久清除全部本地笔记、附件、全文索引与本地快照，并重建全新初始状态。
    */
-  clearAllLocalData(): void {
+  clearAllLocalData(locale: Locale = DEFAULT_LOCALE): void {
     this.db.exec('BEGIN');
     try {
       this.db.exec('DELETE FROM pages_fts;');
@@ -395,6 +406,6 @@ export class BackupService {
 
     clearDirectoryContents(this.uploadsDir);
     clearDirectoryContents(this.backupsDir);
-    ensureLocalUserAndSeed(this.db);
+    ensureLocalUserAndSeed(this.db, locale);
   }
 }

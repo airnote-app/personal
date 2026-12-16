@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDesktopLocalePreference } from '../../shared/locales.js';
 import type { DesktopPreferences, PrivacyLockStatus } from '../../shared/types.js';
-import { lockPasswordSchema } from '../../shared/validators.js';
+import { lockPasswordSchema, validationErrorDetails } from '../../shared/validators.js';
+import { tMain } from '../i18n/index.js';
 import { ServiceError } from './attachment-service.js';
 import { hashLockPassword, verifyLockPassword } from './crypto.js';
 
@@ -13,6 +15,7 @@ interface StoredPreferences extends DesktopPreferences {
 const DEFAULT_PREFERENCES: StoredPreferences = {
   theme: 'system',
   softGlow: false,
+  locale: 'system',
   trayEnabled: true,
   globalShortcutEnabled: false,
   globalShortcut: 'Alt+Space',
@@ -39,7 +42,7 @@ export class PrivacyAndPrefsService {
     private readonly touchIdProvider: TouchIdProvider = {
       canPromptTouchID: () => false,
       promptTouchID: async () => {
-        throw new Error('Touch ID 不可用');
+        throw new Error('Touch ID unavailable');
       },
     },
   ) {
@@ -57,6 +60,7 @@ export class PrivacyAndPrefsService {
       return {
         ...DEFAULT_PREFERENCES,
         ...raw,
+        locale: isDesktopLocalePreference(raw.locale) ? raw.locale : 'system',
       };
     } catch {
       return { ...DEFAULT_PREFERENCES };
@@ -77,6 +81,7 @@ export class PrivacyAndPrefsService {
     return {
       theme: this.prefs.theme,
       softGlow: this.prefs.softGlow,
+      locale: this.prefs.locale,
       trayEnabled: this.prefs.trayEnabled,
       globalShortcutEnabled: this.prefs.globalShortcutEnabled,
       globalShortcut: this.prefs.globalShortcut,
@@ -91,6 +96,9 @@ export class PrivacyAndPrefsService {
   updatePreferences(patch: Partial<DesktopPreferences>): DesktopPreferences {
     if (patch.theme !== undefined) this.prefs.theme = patch.theme;
     if (patch.softGlow !== undefined) this.prefs.softGlow = patch.softGlow;
+    if (patch.locale !== undefined && isDesktopLocalePreference(patch.locale)) {
+      this.prefs.locale = patch.locale;
+    }
     if (patch.trayEnabled !== undefined) this.prefs.trayEnabled = patch.trayEnabled;
     if (patch.globalShortcutEnabled !== undefined) {
       this.prefs.globalShortcutEnabled = patch.globalShortcutEnabled;
@@ -118,7 +126,11 @@ export class PrivacyAndPrefsService {
 
   private async verifySystemAuth(reason: string): Promise<void> {
     if (!this.canUseSystemAuth()) {
-      throw new ServiceError(400, 'SYSTEM_AUTH_UNAVAILABLE', '当前设备不支持系统身份验证');
+      throw new ServiceError(
+        400,
+        'SYSTEM_AUTH_UNAVAILABLE',
+        'System authentication is not available on this device',
+      );
     }
     try {
       if (typeof this.touchIdProvider.promptSystemAuth === 'function') {
@@ -130,7 +142,11 @@ export class PrivacyAndPrefsService {
       if (err instanceof ServiceError) {
         throw err;
       }
-      throw new ServiceError(401, 'SYSTEM_AUTH_CANCELLED', '系统身份验证未通过或已取消');
+      throw new ServiceError(
+        401,
+        'SYSTEM_AUTH_CANCELLED',
+        'System authentication failed or was cancelled',
+      );
     }
   }
 
@@ -154,7 +170,12 @@ export class PrivacyAndPrefsService {
   enableLock(password: string, touchIdEnabled?: boolean): PrivacyLockStatus {
     const parsed = lockPasswordSchema.safeParse(password);
     if (!parsed.success) {
-      throw new ServiceError(400, 'INVALID_PASSWORD', parsed.error.issues[0]?.message || '口令格式无效');
+      throw new ServiceError(
+        400,
+        'INVALID_PASSWORD',
+        'Invalid passcode format',
+        validationErrorDetails(parsed.error),
+      );
     }
 
     const { saltHex, hashHex } = hashLockPassword(parsed.data);
@@ -171,10 +192,12 @@ export class PrivacyAndPrefsService {
 
   changeLockPassword(currentPassword: string, newPassword: string): PrivacyLockStatus {
     if (!this.prefs.lockEnabled || !this.prefs.lockSaltHex || !this.prefs.lockHashHex) {
-      throw new ServiceError(400, 'LOCK_NOT_ENABLED', '尚未启用本地应用锁');
+      throw new ServiceError(400, 'LOCK_NOT_ENABLED', 'App Lock is not enabled');
     }
     if (!verifyLockPassword(currentPassword, this.prefs.lockSaltHex, this.prefs.lockHashHex)) {
-      throw new ServiceError(401, 'INVALID_PASSWORD', '当前锁屏口令不正确');
+      throw new ServiceError(401, 'INVALID_PASSWORD', 'Current passcode is incorrect', {
+        reason: 'current_mismatch',
+      });
     }
     return this.enableLock(newPassword);
   }
@@ -187,7 +210,9 @@ export class PrivacyAndPrefsService {
       return this.getLockStatus();
     }
     if (!verifyLockPassword(currentPassword, this.prefs.lockSaltHex, this.prefs.lockHashHex)) {
-      throw new ServiceError(401, 'INVALID_PASSWORD', '当前锁屏口令不正确');
+      throw new ServiceError(401, 'INVALID_PASSWORD', 'Current passcode is incorrect', {
+        reason: 'current_mismatch',
+      });
     }
 
     this.prefs.lockEnabled = false;
@@ -211,7 +236,9 @@ export class PrivacyAndPrefsService {
       return this.getLockStatus();
     }
     if (!verifyLockPassword(password, this.prefs.lockSaltHex, this.prefs.lockHashHex)) {
-      throw new ServiceError(401, 'INVALID_PASSWORD', '锁屏口令错误，请重试');
+      throw new ServiceError(401, 'INVALID_PASSWORD', 'Incorrect passcode', {
+        reason: 'unlock_mismatch',
+      });
     }
     this.locked = false;
     return this.getLockStatus();
@@ -223,27 +250,36 @@ export class PrivacyAndPrefsService {
       return this.getLockStatus();
     }
     if (!this.prefs.touchIdEnabled || !this.touchIdProvider.canPromptTouchID()) {
-      throw new ServiceError(400, 'TOUCH_ID_UNAVAILABLE', '当前设备未启用或不支持 Touch ID');
+      throw new ServiceError(
+        400,
+        'TOUCH_ID_UNAVAILABLE',
+        'Touch ID is disabled or unavailable on this device',
+      );
     }
     try {
-      await this.touchIdProvider.promptTouchID('解锁 AirNote 本地笔记');
+      await this.touchIdProvider.promptTouchID(tMain('authPrompt.unlockTouchId'));
       this.locked = false;
       return this.getLockStatus();
     } catch {
-      throw new ServiceError(401, 'TOUCH_ID_CANCELLED', 'Touch ID 验证未通过或已取消');
+      throw new ServiceError(401, 'TOUCH_ID_CANCELLED', 'Touch ID verification failed or was cancelled');
     }
   }
 
   async resetLockPasswordWithSystemAuth(newPassword: string): Promise<PrivacyLockStatus> {
     if (!this.prefs.lockEnabled || !this.prefs.lockSaltHex || !this.prefs.lockHashHex) {
-      throw new ServiceError(400, 'LOCK_NOT_ENABLED', '尚未启用本地应用锁');
+      throw new ServiceError(400, 'LOCK_NOT_ENABLED', 'App Lock is not enabled');
     }
     const parsed = lockPasswordSchema.safeParse(newPassword);
     if (!parsed.success) {
-      throw new ServiceError(400, 'INVALID_PASSWORD', parsed.error.issues[0]?.message || '口令格式无效');
+      throw new ServiceError(
+        400,
+        'INVALID_PASSWORD',
+        'Invalid passcode format',
+        validationErrorDetails(parsed.error),
+      );
     }
 
-    await this.verifySystemAuth('验证系统身份以重置 AirNote 锁屏口令');
+    await this.verifySystemAuth(tMain('authPrompt.resetPassword'));
 
     const { saltHex, hashHex } = hashLockPassword(parsed.data);
     this.prefs.lockEnabled = true;
@@ -262,7 +298,7 @@ export class PrivacyAndPrefsService {
       return this.getLockStatus();
     }
 
-    await this.verifySystemAuth('验证系统身份以关闭 AirNote 应用锁');
+    await this.verifySystemAuth(tMain('authPrompt.disableLock'));
 
     this.prefs.lockEnabled = false;
     delete this.prefs.lockSaltHex;
@@ -277,17 +313,30 @@ export class PrivacyAndPrefsService {
       return;
     }
     if (!password || !verifyLockPassword(password, this.prefs.lockSaltHex, this.prefs.lockHashHex)) {
-      throw new ServiceError(401, 'INVALID_PASSWORD', '当前锁屏口令不正确，无法执行清除操作');
+      throw new ServiceError(
+        401,
+        'INVALID_PASSWORD',
+        'Current passcode is incorrect; cannot clear local data',
+        { reason: 'clear_data_mismatch' },
+      );
     }
   }
 
-  resetToDefaults(): { preferences: DesktopPreferences; lockStatus: PrivacyLockStatus } {
-    this.prefs = { ...DEFAULT_PREFERENCES };
+  resetToDefaults(options?: { preserveLocale?: boolean }): {
+    preferences: DesktopPreferences;
+    lockStatus: PrivacyLockStatus;
+  } {
+    const preservedLocale = options?.preserveLocale ? this.prefs.locale : DEFAULT_PREFERENCES.locale;
+    this.prefs = { ...DEFAULT_PREFERENCES, locale: preservedLocale };
     this.locked = false;
-    try {
-      fs.rmSync(this.prefsFilePath, { force: true });
-    } catch {
-      // Ignore file removal errors
+    if (options?.preserveLocale && preservedLocale !== DEFAULT_PREFERENCES.locale) {
+      this.saveToDisk();
+    } else {
+      try {
+        fs.rmSync(this.prefsFilePath, { force: true });
+      } catch {
+        // Ignore file removal errors
+      }
     }
     return {
       preferences: this.getPreferences(),

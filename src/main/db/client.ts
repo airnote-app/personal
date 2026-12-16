@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { DEFAULT_LOCALE, type Locale } from '../../shared/locales.js';
 import { LOCAL_USER_ID } from '../../shared/types.js';
 import { generateId } from '../services/crypto.js';
 
@@ -94,7 +95,11 @@ function safeChmod(targetPath: string, mode: number): void {
   }
 }
 
-export function initDatabase(dbPath: string, uploadsDir?: string): DatabaseSync {
+export function initDatabase(
+  dbPath: string,
+  uploadsDir?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): DatabaseSync {
   if (dbPath !== ':memory:') {
     const dir = path.dirname(path.resolve(dbPath));
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -116,11 +121,55 @@ export function initDatabase(dbPath: string, uploadsDir?: string): DatabaseSync 
     safeChmod(dbPath, 0o600);
   }
 
-  ensureLocalUserAndSeed(db);
+  ensureLocalUserAndSeed(db, locale);
   return db;
 }
 
-export function ensureLocalUserAndSeed(db: DatabaseSync): void {
+interface WelcomeSeedCopy {
+  localDisplayName: string;
+  notebookName: string;
+  sectionName: string;
+  pageTitle: string;
+  heading: string;
+  intro: string;
+  callout: string;
+  task1: string;
+  task2: string;
+  task3: string;
+}
+
+const WELCOME_SEED_COPY: Record<Locale, WelcomeSeedCopy> = {
+  'zh-CN': {
+    localDisplayName: '本地工作台',
+    notebookName: '我的笔记本',
+    sectionName: '快速上手',
+    pageTitle: '欢迎使用 AirNote 桌面版',
+    heading: '轻盈、私密、完全离线的本地记事本',
+    intro: '所有笔记、图片附件与全文索引均保存在您的本机磁盘中，无需联网、无需登录即可秒开写作。',
+    callout:
+      '小技巧：输入 "/" 唤出斜杠命令菜单；按 ⌘K 毫秒级全文检索；按 ⌘⇧L 一键锁定应用（可在「设置 → 隐私与锁定」中开启 Touch ID 指纹解锁）。',
+    task1: '三级结构：笔记本 → 分区 → 页面与子页面',
+    task2: '在「设置 → 隐私与锁定」中开启 Touch ID 与窗口失焦防窥',
+    task3: '随时在「设置 → 数据与备份」中导出加密 .airnote 备份包',
+  },
+  en: {
+    localDisplayName: 'Local Workspace',
+    notebookName: 'My Notebook',
+    sectionName: 'Getting Started',
+    pageTitle: 'Welcome to AirNote Personal',
+    heading: 'Weightless, private, 100% offline desktop notes',
+    intro:
+      'All your notes, image attachments, and full-text search index live locally on your Mac — no internet or account required.',
+    callout:
+      'Tips: Type "/" for the slash block menu, press ⌘K for instant full-text search, and press ⌘⇧L to lock the app immediately (enable Touch ID in Settings → Privacy & Lock).',
+    task1: 'Three-level hierarchy: Notebook → Section → Page & Subpage',
+    task2: 'Enable Touch ID and Privacy blur in Settings → Privacy & Lock',
+    task3: 'Export an encrypted .airnote backup anytime in Settings → Data & Backup',
+  },
+};
+
+export function ensureLocalUserAndSeed(db: DatabaseSync, locale: Locale = DEFAULT_LOCALE): void {
+  const copy = WELCOME_SEED_COPY[locale] ?? WELCOME_SEED_COPY[DEFAULT_LOCALE];
   const now = Date.now();
   const existingUser = db
     .prepare('SELECT id FROM users WHERE id = ?')
@@ -132,7 +181,7 @@ export function ensureLocalUserAndSeed(db: DatabaseSync): void {
         id, username, display_name, password_hash, role, status,
         totp_enabled, must_change_password, created_at, last_login_at
       ) VALUES (?, ?, ?, ?, 'admin', 'active', 0, 0, ?, ?)`,
-    ).run(LOCAL_USER_ID, 'local', '本地工作台', 'offline-standalone', now, now);
+    ).run(LOCAL_USER_ID, 'local', copy.localDisplayName, 'offline-standalone', now, now);
   }
 
   const nbCount = db
@@ -144,21 +193,21 @@ export function ensureLocalUserAndSeed(db: DatabaseSync): void {
     const secId = generateId();
     const pageId = generateId();
 
-    const welcomeTitle = '欢迎使用 AirNote 桌面版';
+    const welcomeTitle = copy.pageTitle;
     const welcomeJson = JSON.stringify({
       type: 'doc',
       content: [
         {
           type: 'heading',
           attrs: { level: 2 },
-          content: [{ type: 'text', text: '轻盈、私密、完全离线的本地记事本' }],
+          content: [{ type: 'text', text: copy.heading }],
         },
         {
           type: 'paragraph',
           content: [
             {
               type: 'text',
-              text: '所有笔记、图片附件与全文索引均保存在您的本机磁盘中，无需联网、无需登录即可秒开写作。',
+              text: copy.intro,
             },
           ],
         },
@@ -171,7 +220,7 @@ export function ensureLocalUserAndSeed(db: DatabaseSync): void {
               content: [
                 {
                   type: 'text',
-                  text: '小技巧：输入 "/" 唤出斜杠命令菜单；按 ⌘K 毫秒级全文检索；按 ⌘⇧L 一键锁定应用（可在「设置 → 隐私与锁定」中开启 Touch ID 指纹解锁）。',
+                  text: copy.callout,
                 },
               ],
             },
@@ -183,36 +232,42 @@ export function ensureLocalUserAndSeed(db: DatabaseSync): void {
             {
               type: 'taskItem',
               attrs: { checked: true },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: '三级结构：笔记本 → 分区 → 页面与子页面' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: copy.task1 }] }],
             },
             {
               type: 'taskItem',
               attrs: { checked: false },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: '在「设置 → 隐私与锁定」中开启 Touch ID 与窗口失焦防窥' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: copy.task2 }] }],
             },
             {
               type: 'taskItem',
               attrs: { checked: false },
-              content: [{ type: 'paragraph', content: [{ type: 'text', text: '随时在「设置 → 数据与备份」中导出加密 .airnote 备份包' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: copy.task3 }] }],
             },
           ],
         },
       ],
     });
-    const welcomeText =
-      '轻盈、私密、完全离线的本地记事本 所有笔记、图片附件与全文索引均保存在您的本机磁盘中，无需联网、无需登录即可秒开写作。 小技巧：输入 "/" 唤出斜杠命令菜单；按 ⌘K 毫秒级全文检索；按 ⌘⇧L 一键锁定应用。';
+    const welcomeText = [
+      copy.heading,
+      copy.intro,
+      copy.callout,
+      copy.task1,
+      copy.task2,
+      copy.task3,
+    ].join('\n');
 
     db.exec('BEGIN');
     try {
       db.prepare(
         `INSERT INTO notebooks (id, user_id, name, icon, color, sort_order, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-      ).run(nbId, LOCAL_USER_ID, '我的笔记本', '💎', '#6366F1', now, now);
+      ).run(nbId, LOCAL_USER_ID, copy.notebookName, '💎', '#6366F1', now, now);
 
       db.prepare(
         `INSERT INTO sections (id, user_id, notebook_id, name, color, sort_order, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-      ).run(secId, LOCAL_USER_ID, nbId, '快速上手', '#06B6D4', now, now);
+      ).run(secId, LOCAL_USER_ID, nbId, copy.sectionName, '#06B6D4', now, now);
 
       db.prepare(
         `INSERT INTO pages (

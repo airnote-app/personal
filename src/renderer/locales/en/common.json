@@ -1,0 +1,41 @@
+{
+  "time": {
+    "justNow": "Just now",
+    "minutesAgo": "{{count}}m ago",
+    "today": "Today {{time}}",
+    "yesterday": "Yesterday {{time}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "save": "Save",
+    "saving": "Saving...",
+    "close": "Close",
+    "back": "Back",
+    "copy": "Copy",
+    "delete": "Delete",
+    "loading": "Loading..."
+  },
+  "status": {
+    "booting": "Starting local workspace...",
+    "loadingNotes": "Loading your local notes...",
+    "unlocked": "✦ AirNote unlocked"
+  },
+  "theme": {
+    "lightName": "Light",
+    "darkName": "Dark",
+    "systemName": "System",
+    "toastSwitched": "✦ Switched to {{label}}",
+    "toastLightLabel": "Light theme",
+    "toastDarkLabel": "Dark theme",
+    "toastSystemLabel": "System theme",
+    "toastGlowSoft": "Switched to Soft glow",
+    "toastGlowVivid": "✦ Switched to Vivid glow"
+  },
+  "language": {
+    "followSystem": "System",
+    "followSystemDesc": "Match macOS system language",
+    "zhCN": "简体中文",
+    "en": "English"
+  }
+}

@@ -1,4 +1,6 @@
-import { type MouseEvent, useCallback, useEffect, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { DesktopLocalePreference } from '@shared/locales';
 import type {
   DesktopAppInfo,
   DesktopPreferences,
@@ -6,6 +8,7 @@ import type {
   SearchResultItem,
 } from '@shared/types';
 import { backupApi, privacyApi, systemApi } from '@renderer/api/client';
+import i18n, { syncDesktopLocale } from '@renderer/i18n';
 import { BrandLogo } from '@renderer/components/BrandLogo';
 import { DesktopWorkspace } from '@renderer/components/desktop/DesktopWorkspace';
 import { LockScreenOverlay } from '@renderer/components/privacy/LockScreenOverlay';
@@ -17,10 +20,12 @@ import {
   triggerEntranceSheen,
   useSpecularTracking,
 } from '@renderer/utils/effects';
+import { createSerializedPreferenceController } from '@renderer/utils/asyncGuards';
 
 const DEFAULT_PREFS: DesktopPreferences = {
   theme: 'system',
   softGlow: false,
+  locale: 'system',
   trayEnabled: true,
   globalShortcutEnabled: false,
   globalShortcut: 'Alt+Space',
@@ -43,6 +48,7 @@ const DEFAULT_LOCK: PrivacyLockStatus = {
 };
 
 export function App() {
+  const { t } = useTranslation(['common', 'workspace', 'settings']);
   const [booting, setBooting] = useState(true);
   const [prefs, setPrefs] = useState<DesktopPreferences>(DEFAULT_PREFS);
   const [lockStatus, setLockStatus] = useState<PrivacyLockStatus>(DEFAULT_LOCK);
@@ -55,6 +61,10 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const localeCtrlRef = useRef(
+    createSerializedPreferenceController<DesktopLocalePreference>(DEFAULT_PREFS.locale),
+  );
+  const relaunchingRef = useRef(false);
 
   const resolvedTheme: 'light' | 'dark' =
     prefs.theme === 'system' ? systemTheme : prefs.theme;
@@ -82,10 +92,13 @@ export function App() {
       systemApi.getPreferences(),
       privacyApi.getStatus(),
     ])
-      .then(([info, loadedPrefs, status]) => {
+      .then(async ([info, loadedPrefs, status]) => {
+        if (!active) return;
+        await syncDesktopLocale(info.resolvedLocale);
         if (!active) return;
         setAppInfo(info);
         setSystemTheme(info.resolvedTheme);
+        localeCtrlRef.current.setCommitted(loadedPrefs.locale);
         setPrefs(loadedPrefs);
         setLockStatus(status);
       })
@@ -119,6 +132,11 @@ export function App() {
       }),
       window.airnote.onSystemThemeChanged((resolved) => {
         setSystemTheme(resolved);
+      }),
+      window.airnote.onLocaleChanged((resolved) => {
+        if (localeCtrlRef.current.isInFlight()) return;
+        void syncDesktopLocale(resolved);
+        setAppInfo((prev) => (prev ? { ...prev, resolvedLocale: resolved } : prev));
       }),
       window.airnote.onWindowBlurChanged((blurred) => {
         setWindowBlurred(blurred);
@@ -170,27 +188,94 @@ export function App() {
   }, [lockStatus.locked, lockStatus.lockEnabled]);
 
   const handleUpdatePrefs = async (patch: Partial<DesktopPreferences>, evt?: MouseEvent) => {
+    if (patch.locale !== undefined) {
+      let lastCommittedPrefs: DesktopPreferences | null = null;
+      await localeCtrlRef.current.update(patch.locale, {
+        onOptimistic: (nextLocale) => {
+          setPrefs((prev) => ({ ...prev, locale: nextLocale }));
+        },
+        persist: async (nextLocale) => {
+          const updated = await systemApi.updatePreferences({ ...patch, locale: nextLocale });
+          lastCommittedPrefs = updated;
+          return updated.locale;
+        },
+        onLatestCommitted: async (_committed, isStillLatest) => {
+          if (!isStillLatest()) return;
+          if (lastCommittedPrefs) {
+            setPrefs(lastCommittedPrefs);
+          }
+          const freshInfo = await systemApi.getAppInfo().catch(() => null);
+          if (!isStillLatest()) return;
+          let effectiveLocale: string | undefined;
+          if (freshInfo) {
+            effectiveLocale = await syncDesktopLocale(freshInfo.resolvedLocale);
+            if (!isStillLatest()) return;
+            setAppInfo(freshInfo);
+          }
+          showToast(
+            String(
+              i18n.t(
+                'settings:appearance.languageSaved',
+                effectiveLocale ? { lng: effectiveLocale } : {},
+              ),
+            ),
+          );
+        },
+        onLatestRollback: async (committedLocale, isStillLatest) => {
+          if (!isStillLatest()) return;
+          setPrefs((prev) => ({ ...prev, locale: committedLocale }));
+          const freshInfo = await systemApi.getAppInfo().catch(() => null);
+          if (!isStillLatest()) return;
+          if (freshInfo) {
+            await syncDesktopLocale(freshInfo.resolvedLocale);
+            if (!isStillLatest()) return;
+            setAppInfo(freshInfo);
+          } else if (committedLocale === 'zh-CN' || committedLocale === 'en') {
+            await syncDesktopLocale(committedLocale);
+          }
+        },
+      });
+      return;
+    }
+
     const updated = await systemApi.updatePreferences(patch);
     setPrefs(updated);
     if (patch.theme !== undefined) {
       burstSparkles(evt, updated.softGlow);
       const label =
         patch.theme === 'dark'
-          ? '星钻夜幕主题'
+          ? t('common:theme.toastDarkLabel')
           : patch.theme === 'light'
-            ? '冰晶晨露主题'
-            : '跟随系统主题';
-      showToast(`✦ 已切换为${label}`);
+            ? t('common:theme.toastLightLabel')
+            : t('common:theme.toastSystemLabel');
+      showToast(t('common:theme.toastSwitched', { label }));
     } else if (patch.softGlow !== undefined) {
       if (!patch.softGlow) burstSparkles(evt, false);
-      showToast(patch.softGlow ? '已切换为柔和护眼光效' : '✦ 已切换为璀璨琉璃光效');
+      showToast(
+        patch.softGlow ? t('common:theme.toastGlowSoft') : t('common:theme.toastGlowVivid'),
+      );
     }
   };
+
+  const handleRelaunchApp = useCallback(async () => {
+    if (relaunchingRef.current) return;
+    relaunchingRef.current = true;
+    try {
+      const saved = await workspace.flushPendingSave();
+      if (!saved) {
+        showToast(String(i18n.t('settings:appearance.restartSaveFailed')));
+        return;
+      }
+      await systemApi.relaunch();
+    } finally {
+      relaunchingRef.current = false;
+    }
+  }, [workspace, showToast]);
 
   const handleLockNow = async () => {
     if (!lockStatus.lockEnabled) {
       setSettingsOpen(true);
-      showToast('请先在「设置 → 隐私与锁定」中开启本地应用锁');
+      showToast(t('workspace:toast.enableLockFirst'));
       return;
     }
     await workspace.flushPendingSave();
@@ -222,14 +307,15 @@ export function App() {
       } catch {
         // Ignore storage errors
       }
+      localeCtrlRef.current.setCommitted(result.preferences.locale);
       setPrefs(result.preferences);
       setLockStatus(result.lockStatus);
       setSearchOpen(false);
       setSettingsOpen(false);
       await workspace.reloadAll();
-      showToast('已彻底清除全部本地数据并恢复初始状态');
+      showToast(t('workspace:toast.allDataCleared'));
     },
-    [workspace, showToast],
+    [workspace, showToast, t],
   );
 
   const rootClass = `airnote-root theme-${resolvedTheme} ${prefs.softGlow ? 'glow-soft' : ''}`;
@@ -276,7 +362,7 @@ export function App() {
           <div className="crystal-card rounded-3xl px-8 py-6 flex items-center gap-3 animate-crystal">
             <BrandLogo size="sm" />
             <span className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              正在启动本地工作台...
+              {t('common:status.booting')}
             </span>
           </div>
         </main>
@@ -291,7 +377,7 @@ export function App() {
               lockEnabled: next.lockEnabled,
               touchIdEnabled: next.touchIdEnabled,
             }));
-            showToast(message || '✦ 已解锁 AirNote');
+            showToast(message || t('common:status.unlocked'));
           }}
         />
       ) : workspace.loading ? (
@@ -299,7 +385,7 @@ export function App() {
           <div className="crystal-card rounded-3xl px-8 py-6 flex items-center gap-3 animate-crystal">
             <BrandLogo size="sm" />
             <span className="text-sm font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              正在加载您的本地笔记...
+              {t('common:status.loadingNotes')}
             </span>
           </div>
         </main>
@@ -331,6 +417,7 @@ export function App() {
           lockStatus={lockStatus}
           appInfo={appInfo}
           onUpdatePrefs={handleUpdatePrefs}
+          onRelaunchApp={handleRelaunchApp}
           onLockStatusChanged={handleLockStatusChanged}
           onDataImported={() => workspace.reloadAll()}
           onClearAllData={handleClearAllData}

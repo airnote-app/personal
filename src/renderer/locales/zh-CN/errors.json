@@ -1,0 +1,64 @@
+{
+  "unknown": "本地操作失败，请稍后重试",
+  "codes": {
+    "BRIDGE_MISSING": "桌面运行时桥接未就绪",
+    "IPC_ERROR": "本地操作失败",
+    "INTERNAL_ERROR": "内部处理失败，请稍后重试",
+    "APP_LOCKED": "应用已锁定，请先解锁",
+    "VALIDATION_ERROR": "参数校验失败",
+    "EMPTY_FILE": "不能上传空文件",
+    "FILE_TOO_LARGE": "单个附件不能超过 20 MB",
+    "INVALID_PATH": "非法存储路径",
+    "LOCK_NOT_ENABLED": "尚未启用本地应用锁",
+    "TOUCH_ID_UNAVAILABLE": "当前设备未启用或不支持 Touch ID",
+    "TOUCH_ID_CANCELLED": "Touch ID 验证未通过或已取消",
+    "SYSTEM_AUTH_UNAVAILABLE": "当前设备不支持系统身份验证",
+    "SYSTEM_AUTH_CANCELLED": "系统身份验证未通过或已取消",
+    "SYSTEM_AUTH_FAILED": "系统身份验证未通过，请重试",
+    "FILE_NOT_FOUND": "所选备份文件不存在",
+    "ARCHIVE_PASSWORD_REQUIRED": "该备份文件已加密，请输入备份密码",
+    "NO_WINDOW": "窗口未就绪",
+    "INVALID_URL": "不支持打开该链接协议",
+    "INVALID_CONFIRMATION": {
+      "default": "确认口令不正确",
+      "confirm_phrase_mismatch": "请输入“{{phrase}}”以确认此危险操作"
+    },
+    "INVALID_PASSWORD": {
+      "default": "锁屏口令不正确",
+      "current_mismatch": "当前锁屏口令不正确",
+      "unlock_mismatch": "锁屏口令错误，请重试",
+      "clear_data_mismatch": "当前锁屏口令不正确，无法执行清除操作"
+    },
+    "INVALID_ARCHIVE": {
+      "default": "备份文件解析失败",
+      "corrupted_or_unsupported": "备份文件损坏或格式不受支持",
+      "invalid_format": "非有效的 AirNote 专用备份文件 (.airnote)",
+      "wrong_password_or_tampered": "备份密码不正确或文件已被篡改",
+      "corrupted_or_tampered": "备份文件校验失败，可能已损坏或被篡改",
+      "decompress_or_parse_failed": "备份文件解压或解析失败",
+      "incompatible_schema": "备份文件数据结构不兼容"
+    },
+    "NOT_FOUND": {
+      "default": "请求的本地对象不存在",
+      "notebook": "笔记本不存在",
+      "section": "分区不存在",
+      "section_or_notebook": "分区或目标笔记本不存在",
+      "section_or_parent": "目标分区或父页面不存在",
+      "page": "页面不存在",
+      "page_or_section": "页面或目标分区不存在",
+      "attachment": "附件不存在"
+    }
+  },
+  "validation": {
+    "generic": "输入格式不正确，请检查后重试",
+    "colorHex": "颜色格式须为 6 位十六进制色值",
+    "notebookNameRequired": "请输入笔记本名称",
+    "notebookNameEmpty": "笔记本名称不能为空",
+    "notebookNameMax": "笔记本名称不能超过 80 个字符",
+    "sectionNameRequired": "请输入分区名称",
+    "sectionNameEmpty": "分区名称不能为空",
+    "sectionNameMax": "分区名称不能超过 80 个字符",
+    "lockPasswordMin": "锁屏口令至少为 4 位",
+    "lockPasswordMax": "锁屏口令不能超过 128 位"
+  }
+}
