@@ -98,7 +98,7 @@ git push origin "v$VERSION"
    xattr -cr "/Applications/AirNote Personal.app"
    ```
 
-🌐 官方网站 / Website: https://ainote.uk
+🌐 官方网站 / Website: https://airnote.uk
 ```
 
 通过 `gh release create` 创建 Release 并上传 `.dmg`（安装包约 113 MB，上传耗时视网络而定，期间 GitHub 会先显示为 Draft，上传完成后自动转正发布）：
@@ -122,7 +122,7 @@ gh release view "v$VERSION" --repo airnote-app/personal \
   --json tagName,isDraft,url,assets
 ```
 
-> 官网 [https://ainote.uk](https://ainote.uk) 的所有下载按钮均指向 `https://github.com/airnote-app/personal/releases/latest`，新 Release 正式发布后官网会自动指向最新版本，无需改动官网仓库。
+> 官网 [https://airnote.uk](https://airnote.uk) 的所有下载按钮均指向 `https://github.com/airnote-app/personal/releases/latest`，新 Release 正式发布后官网会自动指向最新版本，无需改动官网仓库。
 
 ---
 

@@ -20,9 +20,9 @@
     </a>
   </p>
   <p>
-    <a href="https://ainote.uk/en/personal/">Website</a> ·
+    <a href="https://airnote.uk/en/personal/">Website</a> ·
     <a href="https://github.com/airnote-app/personal/releases/latest">Download macOS (.dmg)</a> ·
-    <a href="https://ainote.uk/en/compare/">Compare</a> ·
+    <a href="https://airnote.uk/en/compare/">Compare</a> ·
     <strong>English</strong> | <a href="./README-zh.md">简体中文</a>
   </p>
 </div>
@@ -31,7 +31,7 @@
 
 **AirNote Personal** is a pure offline desktop notebook for macOS built on OneNote’s three-level hierarchy (`Notebook → Section → Page / Subpage`) with a translucent glass-style UI. With zero accounts, zero network requests, and zero local HTTP ports, all notes, attachments, and full-text search indexes stay strictly on your machine — while sharing the same SQLite schema as AirNote Cloud and supporting one-way import of single-file `.airnote` backups from single-user Cloud instances.
 
-> Try the interactive workspace preview on the [AirNote website](https://ainote.uk/en/#stageWrap).
+> Try the interactive workspace preview on the [AirNote website](https://airnote.uk/en/#stageWrap).
 
 ### AirNote Family
 
@@ -39,7 +39,7 @@
 | :--- | :--- | :--- |
 | **AirNote Personal** *(this repo)* | [airnote-app/personal](https://github.com/airnote-app/personal) | 100% offline macOS desktop app (`AirNote Personal.app`) with Touch ID app lock and local SQLite |
 | **AirNote Cloud** | [airnote-app/cloud](https://github.com/airnote-app/cloud) | Self-hosted web app (Cloudflare Workers / Docker / Node.js) with invite-only multi-user isolation and 2FA |
-| **Official Website** | [airnote-app/site](https://github.com/airnote-app/site) | Product overview, interactive previews, edition picker, and guides at [ainote.uk](https://ainote.uk/en/) |
+| **Official Website** | [airnote-app/site](https://github.com/airnote-app/site) | Product overview, interactive previews, edition picker, and guides at [airnote.uk](https://airnote.uk/en/) |
 
 ## Features
 

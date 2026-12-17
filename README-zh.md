@@ -20,9 +20,9 @@
     </a>
   </p>
   <p>
-    <a href="https://ainote.uk/personal/">官方网站</a> ·
+    <a href="https://airnote.uk/personal/">官方网站</a> ·
     <a href="https://github.com/airnote-app/personal/releases/latest">下载 macOS 安装包 (.dmg)</a> ·
-    <a href="https://ainote.uk/compare/">版本对比</a> ·
+    <a href="https://airnote.uk/compare/">版本对比</a> ·
     <a href="./README.md">English</a> | <strong>简体中文</strong>
   </p>
 </div>
@@ -31,7 +31,7 @@
 
 **AirNote Personal** 是一款面向 macOS 的纯离线单机桌面记事本，采用类 OneNote 三级结构（`笔记本 → 彩晶分区 → 页面/子页面`）与液态琉璃双主题。零账号、零网络请求、零本地 HTTP 端口监听，全部笔记、附件与全文索引均留在你的本机磁盘中，同时与 AirNote Cloud 共用同构 SQLite 表结构，并支持单向导入单用户 Cloud 实例导出的单文件 `.airnote` 备份。
 
-> 可前往 [AirNote 官网首页](https://ainote.uk/#stageWrap) 在线体验交互式界面预览。
+> 可前往 [AirNote 官网首页](https://airnote.uk/#stageWrap) 在线体验交互式界面预览。
 
 ### AirNote 产品家族
 
@@ -39,7 +39,7 @@
 | :--- | :--- | :--- |
 | **AirNote Personal（本仓库 · 单机个人版）** | [airnote-app/personal](https://github.com/airnote-app/personal) | 纯离线 macOS 桌面应用（`AirNote Personal.app`），本地 SQLite + Touch ID 应用锁 |
 | **AirNote Cloud（私有云端版）** | [airnote-app/cloud](https://github.com/airnote-app/cloud) | 自托管 Web（Cloudflare Workers / Docker / Node.js），支持封闭邀请制多用户隔离与 2FA |
-| **AirNote 官方网站** | [airnote-app/site](https://github.com/airnote-app/site) | 产品总览、实时交互预览、选型自测与部署指南：[ainote.uk](https://ainote.uk/) |
+| **AirNote 官方网站** | [airnote-app/site](https://github.com/airnote-app/site) | 产品总览、实时交互预览、选型自测与部署指南：[airnote.uk](https://airnote.uk/) |
 
 ## 核心特性
 
