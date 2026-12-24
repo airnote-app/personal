@@ -1,13 +1,16 @@
 <div align="center">
   <img src="public/icon-512.png" width="80" alt="AirNote Personal Logo" />
   <h1>AirNote Personal</h1>
-  <p><strong>A lightweight, private, 100% offline desktop notebook for macOS with Touch ID lock and local SQLite.</strong></p>
+  <p><strong>A lightweight, private, 100% offline desktop notebook for macOS and Windows with local SQLite and app lock.</strong></p>
   <p>
     <a href="https://www.electronjs.org/" target="_blank">
       <img src="https://img.shields.io/badge/Electron-35-47848F?logo=electron&logoColor=white" alt="Electron 35" />
     </a>
     <a href="https://github.com/airnote-app/personal/releases/latest" target="_blank">
       <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white" alt="macOS Apple Silicon" />
+    </a>
+    <a href="https://github.com/airnote-app/personal/releases/latest" target="_blank">
+      <img src="https://img.shields.io/badge/Windows-x64-0078D6?logo=windows&logoColor=white" alt="Windows x64" />
     </a>
     <a href="https://www.sqlite.org/" target="_blank">
       <img src="https://img.shields.io/badge/SQLite-WAL%20%2B%20FTS5-003B57?logo=sqlite&logoColor=white" alt="SQLite WAL + FTS5" />
@@ -21,7 +24,7 @@
   </p>
   <p>
     <a href="https://airnote.uk/en/personal/">Website</a> ·
-    <a href="https://github.com/airnote-app/personal/releases/latest">Download macOS (.dmg)</a> ·
+    <a href="https://github.com/airnote-app/personal/releases/latest">Download macOS (.dmg) / Windows (.exe)</a> ·
     <a href="https://airnote.uk/en/compare/">Compare</a> ·
     <strong>English</strong> | <a href="./README-zh.md">简体中文</a>
   </p>
@@ -29,7 +32,7 @@
 
 ## Overview
 
-**AirNote Personal** is a pure offline desktop notebook for macOS built on OneNote’s three-level hierarchy (`Notebook → Section → Page / Subpage`) with a translucent glass-style UI. With zero accounts, zero network requests, and zero local HTTP ports, all notes, attachments, and full-text search indexes stay strictly on your machine — while sharing the same SQLite schema as AirNote Cloud and supporting one-way import of single-file `.airnote` backups from single-user Cloud instances.
+**AirNote Personal** is a pure offline desktop notebook for **macOS and Windows** built on OneNote’s three-level hierarchy (`Notebook → Section → Page / Subpage`) with a translucent glass-style UI. With zero accounts, zero network requests, and zero local HTTP ports, all notes, attachments, and full-text search indexes stay strictly on your machine — while sharing the same SQLite schema as AirNote Cloud and supporting one-way import of single-file `.airnote` backups from single-user Cloud instances.
 
 > Try the interactive workspace preview on the [AirNote website](https://airnote.uk/en/#stageWrap).
 
@@ -37,29 +40,31 @@
 
 | Edition | Repository | Positioning |
 | :--- | :--- | :--- |
-| **AirNote Personal** *(this repo)* | [airnote-app/personal](https://github.com/airnote-app/personal) | 100% offline macOS desktop app (`AirNote Personal.app`) with Touch ID app lock and local SQLite |
+| **AirNote Personal** *(this repo)* | [airnote-app/personal](https://github.com/airnote-app/personal) | 100% offline desktop app for macOS & Windows with local SQLite and privacy lock |
 | **AirNote Cloud** | [airnote-app/cloud](https://github.com/airnote-app/cloud) | Self-hosted web app (Cloudflare Workers / Docker / Node.js) with invite-only multi-user isolation and 2FA |
 | **Official Website** | [airnote-app/site](https://github.com/airnote-app/site) | Product overview, interactive previews, edition picker, and guides at [airnote.uk](https://airnote.uk/en/) |
 
 ## Features
 
-- **🔒 100% Offline & Zero Login**: No backend server and no listening HTTP ports. Open straight into your workspace; every note, attachment, and index is stored locally under `~/Library/Application Support/AirNote/` through isolated Electron IPC.
+- **🔒 100% Offline & Zero Login**: No backend server and no listening HTTP ports. Open straight into your workspace; every note, attachment, and index is stored locally under `~/Library/Application Support/AirNote/` (macOS) or `%APPDATA%\airnote-personal\` (Windows) through isolated Electron IPC.
 - **🗂️ OneNote-Style 3-Level Hierarchy & Shared SQLite Schema**: Reuses the same `notebooks / sections / pages / attachments / pages_fts` schema as AirNote Cloud (SQLite WAL + FTS5 millisecond bilingual search, collapsible subpages, Markdown paste rendering, mouse-resizable images). Supports one-way import of single-file `AIRNOTE_ARCHIVE1` `.airnote` backups exported from AirNote Cloud *(privacy note: Cloud’s export is an instance-wide backup containing every member’s notes, and Personal imports all members’ notes and attachments into a single local workspace without user isolation — only import single-user Cloud backups, and never share a multi-user instance backup with individual members; importing Personal backups, including password-protected `AIRNOTE_ARCHIVE2` archives, into Cloud is not currently supported)*.
-- **👆 Native macOS Privacy Protection**:
-  - Optional local app lock backed by Node’s native `crypto.scrypt` passcode and macOS **Touch ID** (reset or disable a forgotten passcode via **Touch ID** or macOS login password).
-  - Auto-lock on lid close, display sleep, idle timeout, or instantly via `⌘⇧L`.
+- **👆 Native Privacy Protection**:
+  - Optional local app lock backed by Node’s native `crypto.scrypt` passcode on macOS and Windows, plus macOS **Touch ID** unlock (and Touch ID / macOS login password recovery).
+  - Auto-lock on lid close, display sleep, idle timeout, or instantly via `⌘⇧L` (macOS) / `Ctrl+Shift+L` (Windows).
   - Opt-in workspace privacy blur when the window loses focus (disabled by default in Settings; blurs the main workspace and does not obscure open modal overlays such as Quick Search).
-  - Hardened filesystem permissions on data directories (`0700`) and database files (`0600`).
+  - Hardened filesystem permissions on data directories (`0700`) and database files (`0600`) on POSIX systems.
 - **💾 Automatic Snapshots & Native Export**:
-  - One-click export/import of `.airnote` archives with optional standalone AES-256-GCM passphrase encryption.
+  - One-click export/import of cross-platform `.airnote` archives with optional standalone AES-256-GCM passphrase encryption.
   - Automatic daily SQLite WAL online hot snapshots (retaining up to 10 snapshots).
   - Native save dialog to export any page to **Markdown** or **PDF**.
-- **🍎 Native macOS Experience**: Inset window traffic lights (`hiddenInset`), system-synced `Light / Dark / System` themes, persistent menu bar icon, and a global quick-summon shortcut (`⌥ Space`). Coexists cleanly on the same Mac with `AirNote Cloud.app`.
-- **🌐 Bilingual Interface**: Built-in Simplified Chinese and English UI with instant `System / 简体中文 / English` switching — synchronizing renderer UI, native application menus, menu bar menus, and system dialogs.
+- **🖥️ Native macOS & Windows Experience**: Inset window traffic lights (`hiddenInset`) on macOS and seamless `titleBarOverlay` on Windows, system-synced `Light / Dark / System` themes, persistent menu bar / system tray icon, global quick-summon shortcut (`⌥ Space` on macOS / `Alt+Shift+Space` on Windows), and native bilingual right-click context menus.
+- **🌐 Bilingual Interface**: Built-in Simplified Chinese and English UI with instant `System / 简体中文 / English` switching — synchronizing renderer UI, native application menus, context menus, tray menus, and system dialogs.
 
-## Installation (macOS)
+## Installation
 
-1. Download the latest Apple Silicon `.dmg` installer from [GitHub Releases](https://github.com/airnote-app/personal/releases/latest).
+### macOS (Apple Silicon)
+
+1. Download the latest `AirNote-Personal-*-arm64.dmg` installer from [GitHub Releases](https://github.com/airnote-app/personal/releases/latest).
 2. Open the `.dmg` and drag **AirNote Personal** into **Applications**.
 3. Community builds are currently not notarized with an Apple Developer certificate:
    - **“Unverified developer” warning**: Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** to approve the app using macOS’s standard workflow.
@@ -68,6 +73,12 @@
 ```bash
 xattr -d com.apple.quarantine "/Applications/AirNote Personal.app"
 ```
+
+### Windows (x64)
+
+1. Download the latest `AirNote-Personal-*-win-x64-setup.exe` installer from [GitHub Releases](https://github.com/airnote-app/personal/releases/latest).
+2. Double-click the `.exe` to run the installation wizard (supports custom installation directory; uninstalling preserves your local notes in `%APPDATA%\airnote-personal\`).
+3. Community builds are currently not code-signed: if Windows SmartScreen prompts **“Windows protected your PC”**, verify the download came from the official GitHub Release, then click **More info → Run anyway**.
 
 ## Tech Stack
 
@@ -93,9 +104,12 @@ npm run build
 
 # Package macOS .dmg and .zip installers (output to release/)
 npm run build:mac
+
+# Package Windows x64 NSIS .exe installer (run on Windows or via GitHub Actions)
+npm run build:win
 ```
 
-> For the full macOS release checklist (version bumping, annotated tags, and GitHub Release publishing), see [docs/release.md](./docs/release.md).
+> For the full macOS & Windows release checklist (version bumping, annotated tags, GitHub Release publishing, and Windows Actions build), see [docs/release.md](./docs/release.md).
 
 ## Project Structure
 
