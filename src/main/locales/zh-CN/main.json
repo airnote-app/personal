@@ -32,8 +32,8 @@
   },
   "tray": {
     "showApp": "显示 AirNote Personal",
-    "quickSearch": "快速搜索 (⌘K)",
-    "lockNow": "立即锁定 (⌘⇧L)",
+    "quickSearch": "快速搜索 ({{shortcut}})",
+    "lockNow": "立即锁定 ({{shortcut}})",
     "quit": "退出 AirNote"
   },
   "dialog": {

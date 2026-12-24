@@ -34,7 +34,7 @@
   },
   "language": {
     "followSystem": "System",
-    "followSystemDesc": "Match macOS system language",
+    "followSystemDesc": "Match system language",
     "zhCN": "简体中文",
     "en": "English"
   }

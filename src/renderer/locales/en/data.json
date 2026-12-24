@@ -2,6 +2,7 @@
   "storage": {
     "title": "Local data folder",
     "openInFinder": "Open in Finder",
+    "openInExplorer": "Open in Explorer",
     "notesStatsLabel": "Notes",
     "notesStatsValue": "{{notebooks}} notebooks · {{pages}} pages",
     "dbSizeLabel": "Database size",

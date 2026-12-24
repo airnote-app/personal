@@ -32,8 +32,8 @@
   },
   "tray": {
     "showApp": "Show AirNote Personal",
-    "quickSearch": "Quick Search (⌘K)",
-    "lockNow": "Lock Now (⌘⇧L)",
+    "quickSearch": "Quick Search ({{shortcut}})",
+    "lockNow": "Lock Now ({{shortcut}})",
     "quit": "Quit AirNote"
   },
   "dialog": {

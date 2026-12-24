@@ -3,6 +3,7 @@
 declare const __APP_VERSION__: string;
 
 interface AirNoteBridge {
+  platform?: NodeJS.Platform;
   invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<T>;
   onLocked(listener: (locked: boolean) => void): () => void;
   onSystemThemeChanged(listener: (theme: 'light' | 'dark') => void): () => void;

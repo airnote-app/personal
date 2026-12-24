@@ -135,6 +135,7 @@ export function LockScreenOverlay({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 lock-overlay-backdrop">
+      <div className="desktop-titlebar fixed top-0 left-0 right-0 h-9" aria-hidden="true" />
       <div className="crystal-card rounded-3xl w-full max-w-sm p-8 flex flex-col items-center text-center animate-crystal shadow-2xl">
         <div className="mb-4 flex items-center justify-center w-14 h-14 rounded-2xl crystal-pill">
           {mode === 'unlock' ? (

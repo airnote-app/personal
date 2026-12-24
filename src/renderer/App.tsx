@@ -1,6 +1,10 @@
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DesktopLocalePreference } from '@shared/locales';
+import {
+  getDefaultGlobalShortcut,
+  isMacPlatform,
+} from '@shared/platform';
 import type {
   DesktopAppInfo,
   DesktopPreferences,
@@ -28,9 +32,9 @@ const DEFAULT_PREFS: DesktopPreferences = {
   locale: 'system',
   trayEnabled: true,
   globalShortcutEnabled: false,
-  globalShortcut: 'Alt+Space',
+  globalShortcut: getDefaultGlobalShortcut(),
   lockEnabled: false,
-  touchIdEnabled: true,
+  touchIdEnabled: isMacPlatform(),
   autoLockMinutes: 10,
   lockOnSleep: true,
   blurOnUnfocus: false,

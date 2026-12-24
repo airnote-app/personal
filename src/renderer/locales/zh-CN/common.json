@@ -34,7 +34,7 @@
   },
   "language": {
     "followSystem": "跟随系统",
-    "followSystemDesc": "自动匹配 macOS 系统语言",
+    "followSystemDesc": "自动匹配系统语言",
     "zhCN": "简体中文",
     "en": "English"
   }

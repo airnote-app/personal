@@ -28,7 +28,7 @@
   },
   "settings": {
     "appLockTitle": "App Lock",
-    "appLockEnabledDesc": "Enabled · Unlock with passcode or lock anytime via ⌘⇧L",
+    "appLockEnabledDesc": "Enabled · Unlock with passcode or lock anytime via {{shortcut}}",
     "appLockDisabledDesc": "Off · Opens directly into your workspace",
     "enableButton": "Enable lock",
     "changePasscodeButton": "Change passcode",
@@ -54,7 +54,7 @@
     "touchIdAvailableDesc": "Unlock directly using macOS Touch ID on the lock screen",
     "touchIdUnavailableDesc": "No Touch ID sensor detected (unavailable in clamshell mode, without a Touch ID keyboard, or when disabled in System Settings)",
     "lockOnSleepTitle": "Lock on sleep or screen lock",
-    "lockOnSleepDesc": "Automatically lock AirNote when closing the lid or locking macOS",
+    "lockOnSleepDesc": "Automatically lock AirNote when closing the lid or locking your device",
     "autoLockTitle": "Auto-lock after idle",
     "autoLockDesc": "Lock automatically after a period of system inactivity",
     "autoLockOff": "Never",

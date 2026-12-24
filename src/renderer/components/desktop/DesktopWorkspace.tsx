@@ -1,6 +1,12 @@
 import { type DragEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  detectRuntimePlatform,
+  getPlatformShortcutLabels,
+  isMacPlatform,
+  isWindowsPlatform,
+} from '@shared/platform';
+import {
   GEM_COLORS,
   type NotebookItem,
   type PageSummary,
@@ -52,6 +58,10 @@ export function DesktopWorkspace({
   onToast,
 }: DesktopWorkspaceProps) {
   const { t } = useTranslation(['workspace', 'common']);
+  const runtimePlatform = detectRuntimePlatform();
+  const isMac = isMacPlatform(runtimePlatform);
+  const isWin = isWindowsPlatform(runtimePlatform);
+  const shortcuts = getPlatformShortcutLabels(runtimePlatform);
   const [focusMode, setFocusMode] = useState(false);
   const [notebookColCollapsed, setNotebookColCollapsed] = useState<boolean>(
     () => localStorage.getItem('airnote-nb-collapsed') === '1',
@@ -337,8 +347,12 @@ export function DesktopWorkspace({
 
   return (
     <div className="flex flex-col flex-1 h-[100dvh] overflow-hidden relative z-10">
-      {/* macOS Hidden-Inset Draggable Titlebar */}
-      <div className="desktop-titlebar h-9 shrink-0 flex items-center justify-center px-20 select-none">
+      {/* Draggable Titlebar (macOS hiddenInset / Windows titleBarOverlay) */}
+      <div
+        className={`desktop-titlebar h-9 shrink-0 flex items-center justify-center select-none ${
+          isWin ? 'px-36' : 'px-20'
+        }`}
+      >
         <span className="text-[11px] font-semibold tracking-wide opacity-60">
           {t('workspace:sidebar.windowTitle')}
         </span>
@@ -363,13 +377,13 @@ export function DesktopWorkspace({
                   border: '1px solid var(--border-soft)',
                   color: 'var(--text-secondary)',
                 }}
-                title={t('workspace:sidebar.globalSearchTitle')}
+                title={t('workspace:sidebar.globalSearchTitle', { shortcut: shortcuts.search })}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="11" cy="11" r="8" />
                   <path d="m21 21-4.3-4.3" />
                 </svg>
-                <span className="font-mono-num text-[10px]">⌘K</span>
+                <span className="font-mono-num text-[10px]">{shortcuts.search}</span>
               </button>
               <button
                 type="button"
@@ -747,7 +761,8 @@ export function DesktopWorkspace({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer text-left hover:bg-black/5"
                   style={{ color: 'var(--brand)' }}
                 >
-                  <span>⚙️</span> {t('workspace:sidebar.menuPreferences')}
+                  <span>⚙️</span>{' '}
+                  {t('workspace:sidebar.menuPreferences', { shortcut: shortcuts.settings })}
                 </button>
                 <button
                   type="button"
@@ -759,8 +774,10 @@ export function DesktopWorkspace({
                 >
                   <span>🔒</span>{' '}
                   {lockEnabled
-                    ? t('workspace:sidebar.menuLockNow')
-                    : t('workspace:sidebar.menuEnableLock')}
+                    ? t('workspace:sidebar.menuLockNow', { shortcut: shortcuts.lock })
+                    : isMac
+                      ? t('workspace:sidebar.menuEnableLock')
+                      : t('workspace:sidebar.menuEnableLockPasscode')}
                 </button>
                 <button
                   type="button"
@@ -782,7 +799,10 @@ export function DesktopWorkspace({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer text-left hover:bg-black/5"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  <span>📂</span> {t('workspace:sidebar.menuOpenDataDir')}
+                  <span>📂</span>{' '}
+                  {isMac
+                    ? t('workspace:sidebar.menuOpenDataDir')
+                    : t('workspace:sidebar.menuOpenDataDirWin')}
                 </button>
               </div>
             )}

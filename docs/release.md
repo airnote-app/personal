@@ -1,6 +1,6 @@
-# AirNote Personal 发版指南（macOS Release）
+# AirNote Personal 发版指南（macOS & Windows Release）
 
-本文档记录 **AirNote Personal（`airnote-app/personal`）** 的标准发版流程。当前采用**本机 macOS（Apple Silicon）打包 + Git Annotated Tag + GitHub Release** 的方式发布。
+本文档记录 **AirNote Personal（`airnote-app/personal`）** 的标准发版流程。当前采用**本机 macOS（Apple Silicon）打包 `.dmg` + GitHub Actions（`windows-latest`）自动打包 Windows x64 `.exe` + Git Annotated Tag + GitHub Release** 的方式发布。
 
 ---
 
@@ -113,9 +113,24 @@ gh release create "v$VERSION" \
 
 ---
 
-## 6. 发布后核验
+## 6. Windows 安装包自动构建与挂载（GitHub Actions）
 
-确认 Release 已正式发布（`isDraft: false`）且 `.dmg` 资产上传完整：
+推送 `v*` Tag 后，GitHub Actions（[`.github/workflows/build-windows.yml`](../.github/workflows/build-windows.yml)）会自动在 `windows-latest` 上执行 `typecheck`、`test` 与 `npm run build:win`，生成 `AirNote-Personal-${VERSION}-win-x64-setup.exe`：
+
+- 若第 5 步已创建对应 Release，工作流完成后会自动将 `.exe` 挂载到该 Release（无需手动上传）。
+- 也可在任意提交上通过 GitHub Actions 手动触发 **Build Windows Installer**（`workflow_dispatch`）下载测试安装包；若填写 `release_tag`（如 `v0.2.2`），还可将 `.exe` 补传到指定 Release。
+
+查看构建状态：
+
+```bash
+gh run list --repo airnote-app/personal --workflow build-windows.yml --limit 5
+```
+
+---
+
+## 7. 发布后核验
+
+确认 Release 已正式发布（`isDraft: false`）且 `.dmg` 与 Windows `.exe` 资产均上传完整：
 
 ```bash
 gh release view "v$VERSION" --repo airnote-app/personal \

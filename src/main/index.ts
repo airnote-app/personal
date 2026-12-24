@@ -19,6 +19,11 @@ import {
   resolveDesktopLocale,
   type DesktopLocalePreference,
 } from '../shared/locales.js';
+import {
+  getPlatformShortcutLabels,
+  isMacPlatform,
+  isWindowsPlatform,
+} from '../shared/platform.js';
 import { LOCAL_USER_ID, type DesktopPreferences } from '../shared/types.js';
 import { initDatabase } from './db/client.js';
 import { createScopedDb } from './db/scoped.js';
@@ -83,11 +88,33 @@ function resolvePreloadPath(): string {
 }
 
 function resolveIconPath(): string {
+  const preferred = isWindowsPlatform(process.platform) ? 'icon-win-512.png' : 'icon-512.png';
   const candidates = [
+    path.resolve(__dirname, '..', '..', '..', 'public', preferred),
+    path.resolve(process.resourcesPath || '', 'public', preferred),
     path.resolve(__dirname, '..', '..', '..', 'public', 'icon-512.png'),
     path.resolve(process.resourcesPath || '', 'public', 'icon-512.png'),
   ];
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
+}
+
+function getWindowsTitleBarOverlay(dark: boolean): Electron.TitleBarOverlay {
+  return {
+    color: '#00000000',
+    symbolColor: dark ? '#e2e8f0' : '#1e293b',
+    height: 36,
+  };
+}
+
+function syncWindowsTitleBarOverlay(): void {
+  if (!isWindowsPlatform(process.platform) || !mainWindow || mainWindow.isDestroyed()) return;
+  if (typeof mainWindow.setTitleBarOverlay === 'function') {
+    try {
+      mainWindow.setTitleBarOverlay(getWindowsTitleBarOverlay(nativeTheme.shouldUseDarkColors));
+    } catch {
+      // Ignore if titleBarOverlay updates are unsupported
+    }
+  }
 }
 
 function showAndFocusWindow(): void {
@@ -101,6 +128,10 @@ function sendToRenderer(channel: string, payload?: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+if (isWindowsPlatform(process.platform)) {
+  app.setAppUserModelId('com.airnote.personal.desktop');
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -220,17 +251,18 @@ if (!gotSingleInstanceLock) {
     }
 
     function buildTrayMenu(): Menu {
+      const shortcuts = getPlatformShortcutLabels(process.platform);
       return Menu.buildFromTemplate([
         { label: tMain('tray.showApp'), click: () => showAndFocusWindow() },
         {
-          label: tMain('tray.quickSearch'),
+          label: tMain('tray.quickSearch', { shortcut: shortcuts.search }),
           click: () => {
             showAndFocusWindow();
             sendToRenderer('menu:command', 'search');
           },
         },
         {
-          label: tMain('tray.lockNow'),
+          label: tMain('tray.lockNow', { shortcut: shortcuts.lock }),
           click: () => {
             const status = privacyService.lockNow();
             sendToRenderer('privacy:locked', status.locked);
@@ -250,8 +282,9 @@ if (!gotSingleInstanceLock) {
     function applyTray(enabled: boolean): void {
       if (enabled && !tray) {
         const iconPath = resolveIconPath();
+        const traySize = isWindowsPlatform(process.platform) ? 32 : 18;
         const img = fs.existsSync(iconPath)
-          ? nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 })
+          ? nativeImage.createFromPath(iconPath).resize({ width: traySize, height: traySize })
           : nativeImage.createEmpty();
         tray = new Tray(img);
         tray.setToolTip('AirNote Personal');
@@ -321,6 +354,7 @@ if (!gotSingleInstanceLock) {
 
     function applyPreferences(prefs: DesktopPreferences): void {
       nativeTheme.themeSource = prefs.theme;
+      syncWindowsTitleBarOverlay();
       const nextResolvedLocale = resolveDesktopLocale(
         prefs.locale,
         app.getPreferredSystemLanguages(),
@@ -340,8 +374,9 @@ if (!gotSingleInstanceLock) {
     }
 
     function buildApplicationMenu(): void {
+      const isMac = isMacPlatform(process.platform);
       const template: Electron.MenuItemConstructorOptions[] = [
-        ...(process.platform === 'darwin'
+        ...(isMac
           ? [
               {
                 label: app.name,
@@ -391,8 +426,40 @@ if (!gotSingleInstanceLock) {
               accelerator: 'CommandOrControl+K',
               click: () => sendToRenderer('menu:command', 'search'),
             },
+            ...(!isMac
+              ? [
+                  {
+                    label: tMain('menu.preferences'),
+                    accelerator: 'CommandOrControl+,',
+                    click: () => {
+                      showAndFocusWindow();
+                      sendToRenderer('menu:command', 'settings');
+                    },
+                  },
+                  {
+                    label: tMain('menu.lockNow'),
+                    accelerator: 'CommandOrControl+Shift+L',
+                    click: () => {
+                      const status = privacyService.lockNow();
+                      sendToRenderer('privacy:locked', status.locked);
+                    },
+                  },
+                ]
+              : []),
             { type: 'separator' as const },
             { role: 'close' as const, label: tMain('menu.closeWindow') },
+            ...(!isMac
+              ? [
+                  {
+                    label: tMain('menu.quit'),
+                    accelerator: 'CommandOrControl+Q',
+                    click: () => {
+                      isQuitting = true;
+                      app.quit();
+                    },
+                  },
+                ]
+              : []),
           ],
         },
         {
@@ -406,7 +473,7 @@ if (!gotSingleInstanceLock) {
             { role: 'paste' as const, label: tMain('menu.paste') },
             {
               label: tMain('menu.pasteAndMatchStyle'),
-              accelerator: process.platform === 'darwin' ? 'Alt+Shift+CmdOrCtrl+V' : 'Shift+CmdOrCtrl+V',
+              accelerator: isMac ? 'Alt+Shift+CmdOrCtrl+V' : 'Shift+CmdOrCtrl+V',
               click: (_menuItem, browserWindow) => {
                 const win =
                   browserWindow instanceof BrowserWindow ? browserWindow : mainWindow;
@@ -433,12 +500,17 @@ if (!gotSingleInstanceLock) {
         },
         {
           label: tMain('menu.window'),
-          submenu: [
-            { role: 'minimize' as const, label: tMain('menu.minimize') },
-            { role: 'zoom' as const, label: tMain('menu.zoom') },
-            { type: 'separator' as const },
-            { role: 'front' as const, label: tMain('menu.front') },
-          ],
+          submenu: isMac
+            ? [
+                { role: 'minimize' as const, label: tMain('menu.minimize') },
+                { role: 'zoom' as const, label: tMain('menu.zoom') },
+                { type: 'separator' as const },
+                { role: 'front' as const, label: tMain('menu.front') },
+              ]
+            : [
+                { role: 'minimize' as const, label: tMain('menu.minimize') },
+                { role: 'close' as const, label: tMain('menu.closeWindow') },
+              ],
         },
       ];
       Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -447,6 +519,11 @@ if (!gotSingleInstanceLock) {
     function createMainWindow(): void {
       const prefs = privacyService.getPreferences();
       const darkBg = nativeTheme.shouldUseDarkColors;
+      const isMac = isMacPlatform(process.platform);
+      const isWin = isWindowsPlatform(process.platform);
+      const iconPath = resolveIconPath();
+      const windowIcon =
+        !isMac && fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : undefined;
 
       mainWindow = new BrowserWindow({
         width: 1280,
@@ -454,9 +531,12 @@ if (!gotSingleInstanceLock) {
         minWidth: 960,
         minHeight: 640,
         title: 'AirNote Personal',
+        icon: windowIcon,
         backgroundColor: darkBg ? '#070b1a' : '#eef3ff',
-        titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-        trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 16 } : undefined,
+        titleBarStyle: isMac ? 'hiddenInset' : isWin ? 'hidden' : 'default',
+        trafficLightPosition: isMac ? { x: 16, y: 16 } : undefined,
+        titleBarOverlay: isWin ? getWindowsTitleBarOverlay(darkBg) : undefined,
+        autoHideMenuBar: isWin,
         show: false,
         webPreferences: {
           preload: resolvePreloadPath(),
@@ -480,7 +560,7 @@ if (!gotSingleInstanceLock) {
       });
 
       mainWindow.on('close', (e) => {
-        if (process.platform === 'darwin' && !isQuitting && privacyService.getPreferences().trayEnabled) {
+        if (!isQuitting && privacyService.getPreferences().trayEnabled) {
           e.preventDefault();
           mainWindow?.hide();
         }
@@ -546,6 +626,7 @@ if (!gotSingleInstanceLock) {
 
     // System dark/light theme sync
     nativeTheme.on('updated', () => {
+      syncWindowsTitleBarOverlay();
       sendToRenderer('system:theme-changed', nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
     });
 

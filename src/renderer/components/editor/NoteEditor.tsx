@@ -31,6 +31,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
+import { getPlatformShortcutLabels } from '@shared/platform';
 import type { AttachmentItem } from '@shared/types';
 import { attachmentsApi } from '@client/api/client';
 import { Callout } from '@client/components/editor/extensions/callout';
@@ -108,9 +109,7 @@ function buildAttachmentDownloadUrl(att: AttachmentItem): string {
 }
 
 function getUndoShortcutLabel(): string {
-  if (typeof navigator === 'undefined') return '⌘Z';
-  const platform = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`;
-  return /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘Z' : 'Ctrl+Z';
+  return getPlatformShortcutLabels().undo;
 }
 
 function isSafeOpenableUrl(rawHref: string): boolean {
@@ -803,7 +802,7 @@ export function NoteEditor({
       {
         id: 'clear-format',
         label: t('editor:slash.clearFormat'),
-        hint: '⌘\\',
+        hint: getPlatformShortcutLabels().clearFormat,
         icon: 'Tx',
         keywords: localizedKeywords('editor:slashKeywords.clearFormat', [
           'clear',
@@ -947,7 +946,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().undo().run()}
               className="p-1.5 rounded-lg cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title={t('editor:toolbar.undoTitle')}
+              title={t('editor:toolbar.undoTitle', { shortcut: getPlatformShortcutLabels().undo })}
               aria-label={t('editor:toolbar.undo')}
             >
               <Undo2 className="w-3.5 h-3.5" />
@@ -958,7 +957,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().redo().run()}
               className="p-1.5 rounded-lg cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title={t('editor:toolbar.redoTitle')}
+              title={t('editor:toolbar.redoTitle', { shortcut: getPlatformShortcutLabels().redo })}
               aria-label={t('editor:toolbar.redo')}
             >
               <Redo2 className="w-3.5 h-3.5" />
@@ -997,7 +996,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleBold().run()}
               className="px-2 py-1 rounded-lg text-xs font-extrabold cursor-pointer"
               style={toolBtnStyle(editor.isActive('bold'))}
-              title={t('editor:toolbar.boldTitle')}
+              title={t('editor:toolbar.boldTitle', { shortcut: getPlatformShortcutLabels().bold })}
             >
               B
             </button>
@@ -1006,7 +1005,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleItalic().run()}
               className="px-2 py-1 rounded-lg text-xs italic cursor-pointer"
               style={toolBtnStyle(editor.isActive('italic'))}
-              title={t('editor:toolbar.italicTitle')}
+              title={t('editor:toolbar.italicTitle', { shortcut: getPlatformShortcutLabels().italic })}
             >
               I
             </button>
@@ -1015,7 +1014,7 @@ export function NoteEditor({
               onClick={() => editor.chain().focus().toggleUnderline().run()}
               className="px-2 py-1 rounded-lg text-xs underline cursor-pointer"
               style={toolBtnStyle(editor.isActive('underline'))}
-              title={t('editor:toolbar.underlineTitle')}
+              title={t('editor:toolbar.underlineTitle', { shortcut: getPlatformShortcutLabels().underline })}
             >
               U
             </button>
@@ -1043,7 +1042,9 @@ export function NoteEditor({
               onClick={handleClearFormatting}
               className="p-1.5 rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
               style={{ color: 'var(--text-secondary)' }}
-              title={t('editor:toolbar.clearFormatTitle')}
+              title={t('editor:toolbar.clearFormatTitle', {
+                shortcut: getPlatformShortcutLabels().clearFormat,
+              })}
               aria-label={t('editor:toolbar.clearFormat')}
             >
               <RemoveFormatting className="w-3.5 h-3.5" />

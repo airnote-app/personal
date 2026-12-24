@@ -30,6 +30,12 @@ import {
   LOCALE_OPTIONS,
   type DesktopLocalePreference,
 } from '@shared/locales';
+import {
+  detectRuntimePlatform,
+  formatAcceleratorForDisplay,
+  getPlatformShortcutLabels,
+  isMacPlatform,
+} from '@shared/platform';
 import type {
   BackupStorageInfo,
   DesktopAppInfo,
@@ -85,6 +91,10 @@ export function SettingsModal({
 
   const activeLocale = getActiveLocale();
   const clearConfirmPhrase = CLEAR_ALL_DATA_CONFIRM_PHRASES[activeLocale];
+  const platform = appInfo?.platform ?? detectRuntimePlatform();
+  const isMac = isMacPlatform(platform);
+  const shortcuts = getPlatformShortcutLabels(platform);
+  const globalShortcutDisplay = formatAcceleratorForDisplay(prefs.globalShortcut, platform);
   const authMethodLabel = lockStatus.touchIdAvailable
     ? t('privacy:lockScreen.authMethodBoth')
     : t('privacy:lockScreen.authMethodPassword');
@@ -626,7 +636,7 @@ export function SettingsModal({
                       );
                     })}
                   </div>
-                  {localeChangedInSession && (
+                  {localeChangedInSession && isMac && (
                     <div
                       className="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 text-xs"
                       style={{
@@ -674,7 +684,7 @@ export function SettingsModal({
                         </div>
                         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
                           {lockStatus.lockEnabled
-                            ? t('privacy:settings.appLockEnabledDesc')
+                            ? t('privacy:settings.appLockEnabledDesc', { shortcut: shortcuts.lock })
                             : t('privacy:settings.appLockDisabledDesc')}
                         </div>
                       </div>
@@ -894,44 +904,46 @@ export function SettingsModal({
                 </section>
 
                 <section className="space-y-3">
-                  <label
-                    className={`flex items-center justify-between p-3.5 rounded-2xl border ${
-                      lockStatus.touchIdAvailable ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'
-                    }`}
-                    style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
-                  >
-                    <div className="flex items-center gap-3 pr-3">
-                      <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-                      <div>
-                        <div className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                          <span>{t('privacy:settings.touchIdTitle')}</span>
-                          {!lockStatus.touchIdAvailable && (
-                            <span
-                              className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
-                              style={{
-                                background: 'var(--surface-card)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {t('privacy:settings.touchIdUnavailableBadge')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                          {lockStatus.touchIdAvailable
-                            ? t('privacy:settings.touchIdAvailableDesc')
-                            : t('privacy:settings.touchIdUnavailableDesc')}
+                  {isMac && (
+                    <label
+                      className={`flex items-center justify-between p-3.5 rounded-2xl border ${
+                        lockStatus.touchIdAvailable ? 'cursor-pointer' : 'opacity-70 cursor-not-allowed'
+                      }`}
+                      style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
+                    >
+                      <div className="flex items-center gap-3 pr-3">
+                        <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                        <div>
+                          <div className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                            <span>{t('privacy:settings.touchIdTitle')}</span>
+                            {!lockStatus.touchIdAvailable && (
+                              <span
+                                className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
+                                style={{
+                                  background: 'var(--surface-card)',
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                {t('privacy:settings.touchIdUnavailableBadge')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                            {lockStatus.touchIdAvailable
+                              ? t('privacy:settings.touchIdAvailableDesc')
+                              : t('privacy:settings.touchIdUnavailableDesc')}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={lockStatus.touchIdAvailable && prefs.touchIdEnabled}
-                      disabled={!lockStatus.lockEnabled || !lockStatus.touchIdAvailable}
-                      onChange={(e) => void onUpdatePrefs({ touchIdEnabled: e.target.checked })}
-                      className="w-4 h-4 accent-indigo-500 shrink-0"
-                    />
-                  </label>
+                      <input
+                        type="checkbox"
+                        checked={lockStatus.touchIdAvailable && prefs.touchIdEnabled}
+                        disabled={!lockStatus.lockEnabled || !lockStatus.touchIdAvailable}
+                        onChange={(e) => void onUpdatePrefs({ touchIdEnabled: e.target.checked })}
+                        className="w-4 h-4 accent-indigo-500 shrink-0"
+                      />
+                    </label>
+                  )}
 
                   <label
                     className="flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer"
@@ -1022,7 +1034,7 @@ export function SettingsModal({
                       style={{ color: 'var(--text-primary)' }}
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
-                      {t('data:storage.openInFinder')}
+                      {isMac ? t('data:storage.openInFinder') : t('data:storage.openInExplorer')}
                     </button>
                   </div>
                   <div
@@ -1231,10 +1243,10 @@ export function SettingsModal({
                 >
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {t('settings:desktop.trayTitle')}
+                      {isMac ? t('settings:desktop.trayTitle') : t('settings:desktop.trayTitleWin')}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      {t('settings:desktop.trayDesc')}
+                      {isMac ? t('settings:desktop.trayDesc') : t('settings:desktop.trayDescWin')}
                     </div>
                   </div>
                   <input
@@ -1251,10 +1263,12 @@ export function SettingsModal({
                 >
                   <div>
                     <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {t('settings:desktop.shortcutTitle')}
+                      {t('settings:desktop.shortcutTitle', { shortcut: globalShortcutDisplay.short })}
                     </div>
                     <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      {t('settings:desktop.shortcutDesc')}
+                      {t('settings:desktop.shortcutDesc', {
+                        shortcutVerbose: globalShortcutDisplay.verbose,
+                      })}
                     </div>
                   </div>
                   <input
@@ -1274,15 +1288,15 @@ export function SettingsModal({
                   </div>
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘K</kbd>{' '}
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">{shortcuts.search}</kbd>{' '}
                       {t('settings:desktop.shortcutSearch')}
                     </div>
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘,</kbd>{' '}
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">{shortcuts.settings}</kbd>{' '}
                       {t('settings:desktop.shortcutSettings')}
                     </div>
                     <div>
-                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">⌘⇧L</kbd>{' '}
+                      <kbd className="px-1.5 py-0.5 rounded crystal-pill font-mono">{shortcuts.lock}</kbd>{' '}
                       {t('settings:desktop.shortcutLock')}
                     </div>
                     <div>

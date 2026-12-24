@@ -1,0 +1,115 @@
+name: Build Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub Release tag (e.g. v0.2.2) to attach the Windows installer to'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  build-windows:
+    name: Windows x64 (NSIS)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build Windows installer (.exe)
+        run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Verify build artifacts
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem -Path release -Filter 'AirNote-Personal-*-win-*-setup.exe'
+          if (-not $installers) {
+            throw 'No Windows NSIS installer (.exe) found in release/'
+          }
+          foreach ($file in $installers) {
+            $hash = (Get-FileHash -Path $file.FullName -Algorithm SHA256).Hash
+            Write-Host "Built: $($file.Name) ($([Math]::Round($file.Length / 1MB, 2)) MB) SHA256=$hash"
+          }
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirNote-Personal-windows-x64
+          path: |
+            release/AirNote-Personal-*-win-*-setup.exe
+            release/AirNote-Personal-*-win-*-setup.exe.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach Windows installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_TAG_PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+        run: |
+          $tag = $env:TAG_NAME.Trim()
+          if (-not $tag) {
+            throw 'Target release tag is empty.'
+          }
+
+          $installer = Get-ChildItem -Path release -Filter 'AirNote-Personal-*-win-*-setup.exe' | Select-Object -First 1
+          if (-not $installer) {
+            throw 'Windows installer not found in release/'
+          }
+
+          $prevErrorAction = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevErrorAction
+
+          if ($releaseExists) {
+            Write-Host "Uploading $($installer.Name) to existing release $tag..."
+            gh release upload $tag $installer.FullName --repo "${{ github.repository }}" --clobber
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to upload $($installer.Name) to release $tag"
+            }
+          } elseif ($env:IS_TAG_PUSH -eq 'true') {
+            Write-Host "Release $tag does not exist yet; creating draft release with $($installer.Name)..."
+            gh release create $tag $installer.FullName `
+              --repo "${{ github.repository }}" `
+              --draft `
+              --title "AirNote Personal $tag" `
+              --generate-notes
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to create draft release $tag"
+            }
+          } else {
+            throw "Release $tag does not exist. Create the release first or push a v* tag."
+          }

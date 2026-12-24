@@ -172,8 +172,13 @@ export class BackupService {
       .prepare('SELECT * FROM attachments WHERE user_id = ? ORDER BY created_at ASC')
       .all(LOCAL_USER_ID) as unknown as AirNoteArchivePayload['tables']['attachments'];
 
+    const normalizedAttachments = attachments.map((att) => ({
+      ...att,
+      storage_path: att.storage_path.replace(/\\/g, '/'),
+    }));
+
     const files: AirNoteArchivePayload['files'] = [];
-    for (const att of attachments) {
+    for (const att of normalizedAttachments) {
       const fullPath = path.resolve(this.uploadsDir, att.storage_path);
       if (fullPath.startsWith(`${path.resolve(this.uploadsDir)}${path.sep}`) && fs.existsSync(fullPath)) {
         files.push({
@@ -193,7 +198,7 @@ export class BackupService {
         notebooks,
         sections,
         pages,
-        attachments,
+        attachments: normalizedAttachments,
         audit_logs: [],
       },
       files,
@@ -234,7 +239,7 @@ export class BackupService {
 
     const fileMap = new Map<string, Buffer>();
     for (const f of payload.files) {
-      fileMap.set(f.storagePath, Buffer.from(f.dataBase64, 'base64'));
+      fileMap.set(f.storagePath.replace(/\\/g, '/'), Buffer.from(f.dataBase64, 'base64'));
     }
 
     let importedNotebooks = 0;
@@ -338,9 +343,10 @@ export class BackupService {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const att of payload.tables.attachments) {
-        const fileBytes = fileMap.get(att.storage_path);
-        const storedName = path.basename(att.storage_path);
-        const normalizedRelPath = path.join(LOCAL_USER_ID, storedName);
+        const normalizedArchivePath = att.storage_path.replace(/\\/g, '/');
+        const fileBytes = fileMap.get(normalizedArchivePath);
+        const storedName = path.posix.basename(normalizedArchivePath);
+        const normalizedRelPath = `${LOCAL_USER_ID}/${storedName}`;
         const destPath = path.resolve(this.uploadsDir, normalizedRelPath);
 
         if (fileBytes && destPath.startsWith(`${userDir}${path.sep}`)) {

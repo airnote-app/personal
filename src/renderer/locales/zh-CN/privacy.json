@@ -28,7 +28,7 @@
   },
   "settings": {
     "appLockTitle": "本地应用锁",
-    "appLockEnabledDesc": "已开启 · 支持口令解锁与快捷键 ⌘⇧L 立即锁定",
+    "appLockEnabledDesc": "已开启 · 支持口令解锁与快捷键 {{shortcut}} 立即锁定",
     "appLockDisabledDesc": "未开启 · 打开应用直接进入工作台",
     "enableButton": "开启应用锁",
     "changePasscodeButton": "修改口令",

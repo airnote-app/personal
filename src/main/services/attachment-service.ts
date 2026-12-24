@@ -121,7 +121,7 @@ export class AttachmentService {
     const ext = safeExtension(filename, mimeType);
     const storedName = `${id}${ext}`;
     const userDir = ensureUserUploadDir(this.uploadsDir, this.userId);
-    const storageRelPath = path.join(path.basename(this.userId), storedName);
+    const storageRelPath = `${path.basename(this.userId)}/${storedName}`;
     const fullPath = path.resolve(this.uploadsDir, storageRelPath);
 
     if (!fullPath.startsWith(`${userDir}${path.sep}`)) {
@@ -161,7 +161,8 @@ export class AttachmentService {
     if (!row) return null;
 
     const userDir = path.resolve(this.uploadsDir, path.basename(this.userId));
-    const resolvedPath = path.resolve(this.uploadsDir, row.storage_path);
+    const normalizedStoragePath = row.storage_path.replace(/\\/g, '/');
+    const resolvedPath = path.resolve(this.uploadsDir, normalizedStoragePath);
     if (!resolvedPath.startsWith(`${userDir}${path.sep}`) || !fs.existsSync(resolvedPath)) {
       return null;
     }
@@ -182,7 +183,8 @@ export class AttachmentService {
     if (!row) return false;
 
     const userDir = path.resolve(this.uploadsDir, path.basename(this.userId));
-    const resolvedPath = path.resolve(this.uploadsDir, row.storage_path);
+    const normalizedStoragePath = row.storage_path.replace(/\\/g, '/');
+    const resolvedPath = path.resolve(this.uploadsDir, normalizedStoragePath);
 
     this.db
       .prepare('DELETE FROM attachments WHERE id = ? AND user_id = ?')

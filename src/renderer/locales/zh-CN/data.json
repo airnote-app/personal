@@ -2,6 +2,7 @@
   "storage": {
     "title": "本地数据目录",
     "openInFinder": "在 Finder 中打开",
+    "openInExplorer": "在文件资源管理器中打开",
     "notesStatsLabel": "笔记统计",
     "notesStatsValue": "{{notebooks}} 本 · {{pages}} 页",
     "dbSizeLabel": "数据库体积",

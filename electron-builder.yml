@@ -9,10 +9,8 @@ files:
   - dist/preload/**
   - dist/renderer/**
   - public/icon-512.png
+  - public/icon-win-512.png
   - package.json
-extraResources:
-  - from: build/airnote-macos-auth
-    to: bin/airnote-macos-auth
 asar: true
 electronLanguages:
   - en
@@ -21,6 +19,9 @@ mac:
   category: public.app-category.productivity
   icon: build/icon.icns
   artifactName: AirNote-Personal-${version}-${arch}.${ext}
+  extraResources:
+    - from: build/airnote-macos-auth
+      to: bin/airnote-macos-auth
   target:
     - target: dmg
       arch:
@@ -43,3 +44,22 @@ dmg:
       y: 190
       type: link
       path: /Applications
+win:
+  icon: public/icon-win-512.png
+  artifactName: AirNote-Personal-${version}-win-${arch}-setup.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AirNote Personal
+  installerLanguages:
+    - zh_CN
+    - en_US
+  displayLanguageSelector: false

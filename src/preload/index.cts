@@ -15,6 +15,7 @@ function subscribe<T = unknown>(channel: string, listener: (payload: T) => void)
 }
 
 contextBridge.exposeInMainWorld('airnote', {
+  platform: process.platform,
   invoke,
   onLocked: (listener: (locked: boolean) => void) => subscribe<boolean>('privacy:locked', listener),
   onSystemThemeChanged: (listener: (theme: 'light' | 'dark') => void) =>

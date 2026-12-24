@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDesktopLocalePreference } from '../../shared/locales.js';
+import { getDefaultGlobalShortcut, isMacPlatform } from '../../shared/platform.js';
 import type { DesktopPreferences, PrivacyLockStatus } from '../../shared/types.js';
 import { lockPasswordSchema, validationErrorDetails } from '../../shared/validators.js';
 import { tMain } from '../i18n/index.js';
@@ -12,19 +13,21 @@ interface StoredPreferences extends DesktopPreferences {
   lockHashHex?: string;
 }
 
-const DEFAULT_PREFERENCES: StoredPreferences = {
-  theme: 'system',
-  softGlow: false,
-  locale: 'system',
-  trayEnabled: true,
-  globalShortcutEnabled: false,
-  globalShortcut: 'Alt+Space',
-  lockEnabled: false,
-  touchIdEnabled: true,
-  autoLockMinutes: 10,
-  lockOnSleep: true,
-  blurOnUnfocus: false,
-};
+function createDefaultPreferences(platform: NodeJS.Platform = process.platform): StoredPreferences {
+  return {
+    theme: 'system',
+    softGlow: false,
+    locale: 'system',
+    trayEnabled: true,
+    globalShortcutEnabled: false,
+    globalShortcut: getDefaultGlobalShortcut(platform),
+    lockEnabled: false,
+    touchIdEnabled: isMacPlatform(platform),
+    autoLockMinutes: 10,
+    lockOnSleep: true,
+    blurOnUnfocus: false,
+  };
+}
 
 export interface TouchIdProvider {
   canPromptTouchID(): boolean;
@@ -34,6 +37,7 @@ export interface TouchIdProvider {
 }
 
 export class PrivacyAndPrefsService {
+  private readonly defaultPrefs: StoredPreferences;
   private prefs: StoredPreferences;
   private locked = false;
 
@@ -45,7 +49,9 @@ export class PrivacyAndPrefsService {
         throw new Error('Touch ID unavailable');
       },
     },
+    platform: NodeJS.Platform = process.platform,
   ) {
+    this.defaultPrefs = createDefaultPreferences(platform);
     this.prefs = this.loadFromDisk();
     // If lock is enabled, start locked on cold launch
     this.locked = Boolean(this.prefs.lockEnabled && this.prefs.lockHashHex && this.prefs.lockSaltHex);
@@ -54,16 +60,16 @@ export class PrivacyAndPrefsService {
   private loadFromDisk(): StoredPreferences {
     try {
       if (!fs.existsSync(this.prefsFilePath)) {
-        return { ...DEFAULT_PREFERENCES };
+        return { ...this.defaultPrefs };
       }
       const raw = JSON.parse(fs.readFileSync(this.prefsFilePath, 'utf8')) as Partial<StoredPreferences>;
       return {
-        ...DEFAULT_PREFERENCES,
+        ...this.defaultPrefs,
         ...raw,
         locale: isDesktopLocalePreference(raw.locale) ? raw.locale : 'system',
       };
     } catch {
-      return { ...DEFAULT_PREFERENCES };
+      return { ...this.defaultPrefs };
     }
   }
 
@@ -326,10 +332,10 @@ export class PrivacyAndPrefsService {
     preferences: DesktopPreferences;
     lockStatus: PrivacyLockStatus;
   } {
-    const preservedLocale = options?.preserveLocale ? this.prefs.locale : DEFAULT_PREFERENCES.locale;
-    this.prefs = { ...DEFAULT_PREFERENCES, locale: preservedLocale };
+    const preservedLocale = options?.preserveLocale ? this.prefs.locale : this.defaultPrefs.locale;
+    this.prefs = { ...this.defaultPrefs, locale: preservedLocale };
     this.locked = false;
-    if (options?.preserveLocale && preservedLocale !== DEFAULT_PREFERENCES.locale) {
+    if (options?.preserveLocale && preservedLocale !== this.defaultPrefs.locale) {
       this.saveToDisk();
     } else {
       try {
