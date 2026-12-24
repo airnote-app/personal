@@ -12,9 +12,11 @@ import {
 import { LOCAL_USER_ID } from '../src/shared/types.js';
 import { initDatabase } from '../src/main/db/client.js';
 import { createScopedDb } from '../src/main/db/scoped.js';
+import { setMainLocale } from '../src/main/i18n/index.js';
 import { AttachmentService } from '../src/main/services/attachment-service.js';
 import { encodeAirNoteArchive } from '../src/main/services/backup-archive.js';
 import { BackupService } from '../src/main/services/backup-service.js';
+import { buildContextMenuTemplate } from '../src/main/services/context-menu.js';
 import { PrivacyAndPrefsService } from '../src/main/services/privacy-service.js';
 
 const tempDirs: string[] = [];
@@ -197,5 +199,104 @@ describe('Cross-platform & Windows desktop support', () => {
     expect(restoredFile?.row.storage_path).toBe('local/win-att-1.png');
 
     db.close();
+  });
+
+  it('builds localized native context menus for editable text, read-only selections, and links', () => {
+    const actions = {
+      onPastePlain: () => {},
+      onReplaceMisspelling: () => {},
+      onOpenLink: () => {},
+      onCopyLink: () => {},
+    };
+    const allFlags = {
+      canUndo: true,
+      canRedo: false,
+      canCut: true,
+      canCopy: true,
+      canPaste: true,
+      canDelete: true,
+      canSelectAll: true,
+      canEditRichly: true,
+    };
+
+    setMainLocale('zh-CN');
+
+    // Editable selection on Windows shows full editing menu with Windows-idiomatic "复制"
+    const editableWin = buildContextMenuTemplate(
+      {
+        isEditable: true,
+        selectionText: '测试文本',
+        linkURL: '',
+        misspelledWord: '',
+        dictionarySuggestions: [],
+        editFlags: allFlags,
+      },
+      actions,
+      { platform: 'win32' },
+    );
+    const winLabels = editableWin.filter((i) => i.label).map((i) => i.label);
+    expect(winLabels).toEqual(['撤销', '重做', '剪切', '复制', '粘贴', '粘贴并匹配样式', '删除', '全选']);
+
+    // Read-only selection with external link shows link actions + Copy + Select All
+    const readonlyWithLink = buildContextMenuTemplate(
+      {
+        isEditable: false,
+        selectionText: 'AirNote',
+        linkURL: 'https://airnote.uk',
+        misspelledWord: '',
+        dictionarySuggestions: [],
+        editFlags: { ...allFlags, canCut: false, canPaste: false, canDelete: false },
+      },
+      actions,
+      { platform: 'win32' },
+    );
+    expect(readonlyWithLink.filter((i) => i.label).map((i) => i.label)).toEqual([
+      '在浏览器中打开链接',
+      '复制链接地址',
+      '复制',
+      '全选',
+    ]);
+
+    // Empty non-editable click produces no menu
+    const emptyClick = buildContextMenuTemplate(
+      {
+        isEditable: false,
+        selectionText: '',
+        linkURL: '',
+        misspelledWord: '',
+        dictionarySuggestions: [],
+        editFlags: allFlags,
+      },
+      actions,
+      { platform: 'win32' },
+    );
+    expect(emptyClick).toEqual([]);
+
+    // English locale parity check
+    setMainLocale('en');
+    const editableEn = buildContextMenuTemplate(
+      {
+        isEditable: true,
+        selectionText: 'Hello',
+        linkURL: '',
+        misspelledWord: '',
+        dictionarySuggestions: [],
+        editFlags: allFlags,
+      },
+      actions,
+      { platform: 'win32' },
+    );
+    expect(editableEn.filter((i) => i.label).map((i) => i.label)).toEqual([
+      'Undo',
+      'Redo',
+      'Cut',
+      'Copy',
+      'Paste',
+      'Paste and Match Style',
+      'Delete',
+      'Select All',
+    ]);
+
+    setMainLocale('zh-CN');
   });
 });

@@ -17,6 +17,7 @@
     "copy": "拷贝",
     "paste": "粘贴",
     "pasteAndMatchStyle": "粘贴并匹配样式",
+    "delete": "删除",
     "selectAll": "全选",
     "view": "视图",
     "reload": "重新加载",
@@ -29,6 +30,11 @@
     "minimize": "最小化",
     "zoom": "缩放",
     "front": "前置全部窗口"
+  },
+  "contextMenu": {
+    "copy": "复制",
+    "openLink": "在浏览器中打开链接",
+    "copyLink": "复制链接地址"
   },
   "tray": {
     "showApp": "显示 AirNote Personal",

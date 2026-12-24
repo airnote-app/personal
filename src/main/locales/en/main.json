@@ -17,6 +17,7 @@
     "copy": "Copy",
     "paste": "Paste",
     "pasteAndMatchStyle": "Paste and Match Style",
+    "delete": "Delete",
     "selectAll": "Select All",
     "view": "View",
     "reload": "Reload",
@@ -29,6 +30,11 @@
     "minimize": "Minimize",
     "zoom": "Zoom",
     "front": "Bring All to Front"
+  },
+  "contextMenu": {
+    "copy": "Copy",
+    "openLink": "Open Link in Browser",
+    "copyLink": "Copy Link Address"
   },
   "tray": {
     "showApp": "Show AirNote Personal",

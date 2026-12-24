@@ -7,6 +7,7 @@ import {
   Menu,
   Tray,
   app,
+  clipboard,
   globalShortcut,
   nativeImage,
   nativeTheme,
@@ -31,6 +32,7 @@ import { getMainLocale, setMainLocale, tMain } from './i18n/index.js';
 import { registerIpcHandlers } from './ipc/register-handlers.js';
 import { AttachmentService } from './services/attachment-service.js';
 import { BackupService } from './services/backup-service.js';
+import { buildContextMenuTemplate } from './services/context-menu.js';
 import { createMacOsSystemAuthProvider } from './services/macos-auth.js';
 import { PrivacyAndPrefsService } from './services/privacy-service.js';
 import { SqliteFts5SearchService } from './services/search-service.js';
@@ -474,7 +476,7 @@ if (!gotSingleInstanceLock) {
             { role: 'redo' as const, label: tMain('menu.redo') },
             { type: 'separator' as const },
             { role: 'cut' as const, label: tMain('menu.cut') },
-            { role: 'copy' as const, label: tMain('menu.copy') },
+            { role: 'copy' as const, label: isMac ? tMain('menu.copy') : tMain('contextMenu.copy') },
             { role: 'paste' as const, label: tMain('menu.paste') },
             {
               label: tMain('menu.pasteAndMatchStyle'),
@@ -573,6 +575,37 @@ if (!gotSingleInstanceLock) {
 
       mainWindow.on('closed', () => {
         mainWindow = null;
+      });
+
+      // Native right-click context menu for editor, selected text, and links
+      mainWindow.webContents.on('context-menu', (_event, params) => {
+        const win = mainWindow;
+        if (!win || win.isDestroyed()) return;
+        const template = buildContextMenuTemplate(
+          params,
+          {
+            onPastePlain: () => {
+              if (!win.isDestroyed()) {
+                win.webContents.send('menu:command', 'paste-plain');
+              }
+            },
+            onReplaceMisspelling: (suggestion) => {
+              if (!win.isDestroyed()) {
+                win.webContents.replaceMisspelling(suggestion);
+              }
+            },
+            onOpenLink: (url) => {
+              void shell.openExternal(url);
+            },
+            onCopyLink: (url) => {
+              clipboard.writeText(url);
+            },
+          },
+          { locked: privacyService.isLocked(), platform: process.platform },
+        );
+        if (template.length > 0) {
+          Menu.buildFromTemplate(template).popup({ window: win });
+        }
       });
 
       // External links open in system browser
