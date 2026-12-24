@@ -90,16 +90,20 @@ const NAMED_ENTITIES: Record<string, string> = {
   nbsp: '\u00a0',
 };
 
+function decodeNumericCodePoint(code: number, fallback: string): string {
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return fallback;
+  if (code === 0) return '\uFFFD';
+  return String.fromCodePoint(code);
+}
+
 function decodeHtmlEntities(input: string): string {
   if (!input.includes('&')) return input;
   return input.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
-      const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericCodePoint(Number.parseInt(entity.slice(2), 16), full);
     }
     if (entity.startsWith('#')) {
-      const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericCodePoint(Number.parseInt(entity.slice(1), 10), full);
     }
     return NAMED_ENTITIES[entity.toLowerCase()] ?? full;
   });
@@ -112,10 +116,26 @@ export const SAFE_LINK_PROTOCOLS: ReadonlySet<string> = new Set([
   'tel:',
 ]);
 
+function isSafeAttachmentUrl(trimmed: string): boolean {
+  if (!trimmed.startsWith('/api/attachments/')) return false;
+  if (/[\s\\]/.test(trimmed)) return false;
+  const pathOnly = trimmed.split(/[?#]/, 1)[0] ?? '';
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    return false;
+  }
+  if (decoded.includes('\\')) return false;
+  const segments = decoded.split('/');
+  if (segments.some((seg) => seg === '..' || seg === '.')) return false;
+  return segments.length >= 4 && Boolean(segments[3]);
+}
+
 export function isSafeMarkdownLinkUrl(rawHref: string): boolean {
   const trimmed = rawHref.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('/api/attachments/')) return true;
+  if (isSafeAttachmentUrl(trimmed)) return true;
   try {
     const parsed = new URL(trimmed);
     return SAFE_LINK_PROTOCOLS.has(parsed.protocol);
@@ -127,7 +147,7 @@ export function isSafeMarkdownLinkUrl(rawHref: string): boolean {
 export function isSafeMarkdownImageUrl(rawSrc: string, allowRemote = true): boolean {
   const trimmed = rawSrc.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith('/api/attachments/')) return true;
+  if (isSafeAttachmentUrl(trimmed)) return true;
   if (!allowRemote) return false;
   try {
     const parsed = new URL(trimmed);
@@ -211,6 +231,13 @@ function pushTextNode(out: InlineOrImage[], rawText: string, marks: TipTapMark[]
 }
 
 function appendMark(marks: TipTapMark[], next: TipTapMark): TipTapMark[] {
+  // TipTap 默认 Code mark 声明了 excludes: "_"，与所有其他 mark 互斥；
+  // 若同时写入 bold/italic/link 等与 code，ProseMirror node.check() 会抛出 RangeError 导致粘贴静默失败。
+  // 当外层已有 link 时保留外层 marks（舍弃 code）以避免丢失链接地址，其余情况仅保留 code mark。
+  if (next.type === 'code') {
+    return marks.some((m) => m.type === 'link') ? marks : [{ type: 'code' }];
+  }
+  if (marks.some((m) => m.type === 'code')) return marks;
   if (marks.some((m) => m.type === next.type)) return marks;
   return [...marks, next];
 }
@@ -315,8 +342,8 @@ function convertInlineTokens(
 
       case 'codespan': {
         const code = token as Tokens.Codespan;
-        // ProseMirror 默认 code mark 不与其他格式混叠或可正常叠加，保留外层 link 等
-        pushTextNode(out, decodeHtmlEntities(code.text), appendMark(marks, { type: 'code' }));
+        // marked@18 的 codespan.text 保持原始字面量（不做 HTML 转义），直接写入以避免篡改代码中的 &lt; 等实体
+        pushTextNode(out, code.text, appendMark(marks, { type: 'code' }));
         break;
       }
 

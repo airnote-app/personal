@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { createNodeFromContent, getSchema } from '@tiptap/core';
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight';
 import { Highlight } from '@tiptap/extension-highlight';
 import { Table } from '@tiptap/extension-table';
@@ -64,12 +64,21 @@ function assertValidSchemaNodes(result: ReturnType<typeof parseMarkdownToTipTap>
   };
   checkNoEmptyText(docContent);
 
-  // 通过真实 ProseMirror Schema 校验
+  // 通过真实 ProseMirror Schema 校验（含 node.check() 与 TipTap createNodeFromContent 严格模式）
   const pmDoc = editorSchema.nodeFromJSON({
     type: 'doc',
     content: docContent,
   });
+  pmDoc.check();
   expect(pmDoc.type.name).toBe('doc');
+
+  const created = createNodeFromContent(result.content, editorSchema, {
+    errorOnInvalidContent: true,
+  });
+  const createdNodes = 'content' in created && !('type' in created) ? created.content : [created];
+  for (const node of createdNodes) {
+    node.check();
+  }
 }
 
 describe('markdown-paste detection helpers', () => {
@@ -295,6 +304,104 @@ describe('parseMarkdownToTipTap conversion', () => {
         },
       ],
     });
+  });
+
+  it('resolves exclusive code marks when inline code is nested inside formatting marks, headings, lists, and tables', () => {
+    const md = [
+      '**1. 示例模块（标准模式）｜`ITEM-001`**',
+      '',
+      '*斜体 `alpha`*、~~删除 `beta`~~、==高亮 `gamma`==、<u>下划线 `delta`</u>',
+      '',
+      '<u>`standalone`</u>',
+      '',
+      '## 标题里的 **`HEAD-001`**',
+      '',
+      '---',
+      '',
+      '| 配置项 | 标识 |',
+      '| --- | --- |',
+      '| **示例项** | **`TBL-001`** |',
+      '',
+      '- **参数说明**：填写数值（如 `42`）并点击确认',
+      '- **空白代码**：**` `**',
+    ].join('\n');
+
+    const parsed = parseMarkdownToTipTap(md);
+    assertValidSchemaNodes(parsed);
+    expect(parsed.mode).toBe('blocks');
+
+    expect(parsed.content[0]).toEqual({
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: '1. 示例模块（标准模式）｜', marks: [{ type: 'bold' }] },
+        { type: 'text', text: 'ITEM-001', marks: [{ type: 'code' }] },
+      ],
+    });
+
+    const secondParaNodes = parsed.content[1]?.content ?? [];
+    for (const token of ['alpha', 'beta', 'gamma', 'delta']) {
+      expect(secondParaNodes.find((n) => n.text === token)?.marks).toEqual([{ type: 'code' }]);
+    }
+    expect(secondParaNodes.find((n) => n.text === '斜体 ')?.marks).toEqual([{ type: 'italic' }]);
+    expect(secondParaNodes.find((n) => n.text === '删除 ')?.marks).toEqual([{ type: 'strike' }]);
+    expect(secondParaNodes.find((n) => n.text === '高亮 ')?.marks).toEqual([{ type: 'highlight' }]);
+    expect(secondParaNodes.find((n) => n.text === '下划线 ')?.marks).toEqual([{ type: 'underline' }]);
+
+    expect(parsed.content[2]).toEqual({
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'standalone', marks: [{ type: 'code' }] }],
+    });
+  });
+
+  it('preserves clickable link mark when inline code is nested inside safe links and neutralizes unsafe links', () => {
+    const parsed = parseMarkdownToTipTap(
+      '参考 [`DOC-001`](https://example.com/a)、**[`DOC-002`](https://example.com/b)**、[**`DOC-003`**](https://example.com/c) 与 [`BAD`](javascript:alert(1))',
+    );
+    assertValidSchemaNodes(parsed);
+    expect(parsed.mode).toBe('inline');
+
+    const codeInLink = parsed.content.find((n) => n.text === 'DOC-001');
+    expect(codeInLink?.marks).toEqual([
+      {
+        type: 'link',
+        attrs: {
+          href: 'https://example.com/a',
+          target: '_blank',
+          rel: 'noopener noreferrer nofollow',
+        },
+      },
+    ]);
+
+    for (const label of ['DOC-002', 'DOC-003']) {
+      const node = parsed.content.find((n) => n.text === label);
+      const markTypes = (node?.marks ?? []).map((m) => m.type).sort();
+      expect(markTypes).toEqual(['bold', 'link']);
+    }
+
+    const fullJson = JSON.stringify(parsed.content);
+    expect(fullJson).not.toContain('javascript:');
+  });
+
+  it('preserves literal HTML entities in codespans, tolerates out-of-range numeric entities, and rejects attachment path traversal', () => {
+    const md = [
+      '实体保留：`&lt;div&gt; &amp; &#65; &#99999999; &#x110000;`',
+      '',
+      '越界数字实体：&#99999999; &#x110000; &#0;',
+      '',
+      '[越权链接](/api/attachments/../../admin) ![越权图片](/api/attachments/%2e%2e/secret.png)',
+    ].join('\n');
+
+    const parsed = parseMarkdownToTipTap(md);
+    assertValidSchemaNodes(parsed);
+
+    const codeNode = parsed.content[0]?.content?.find((n) =>
+      n.marks?.some((m) => m.type === 'code'),
+    );
+    expect(codeNode?.text).toBe('&lt;div&gt; &amp; &#65; &#99999999; &#x110000;');
+
+    const serialized = JSON.stringify(parsed.content);
+    expect(serialized).not.toContain('"href":"/api/attachments/../../admin"');
+    expect(serialized).not.toContain('"src":"/api/attachments/%2e%2e/secret.png"');
   });
 
   it('normalizes image pixel widths strictly while preserving legacy numeric string widths', () => {

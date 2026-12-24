@@ -352,6 +352,7 @@ export function NoteEditor({
       },
       handlePaste: (_view, event) => {
         const currentEditor = editorRef.current;
+        if (!currentEditor || !currentEditor.isEditable) return false;
         const clipboard = event.clipboardData;
         if (!clipboard) return false;
 
@@ -369,7 +370,6 @@ export function NoteEditor({
           }
         }
 
-        if (!currentEditor || !currentEditor.isEditable) return false;
         // 代码块内部始终保留原始文本粘贴，不触发 Markdown 转换
         if (currentEditor.isActive('codeBlock')) return false;
 
@@ -390,11 +390,37 @@ export function NoteEditor({
         if (!looksLikeMarkdown(plain)) return false;
 
         // 桌面版 CSP 限制加载外部远程图片，远程图片自动降级为可点击链接
-        const parsed = parseMarkdownToTipTap(plain, { allowRemoteImages: false });
-        if (parsed.content.length === 0) return false;
+        let parsed: ReturnType<typeof parseMarkdownToTipTap>;
+        try {
+          parsed = parseMarkdownToTipTap(plain, { allowRemoteImages: false });
+          if (parsed.content.length === 0) return false;
+          const docContent =
+            parsed.mode === 'inline'
+              ? [{ type: 'paragraph', content: parsed.content }]
+              : parsed.content;
+          currentEditor.schema.nodeFromJSON({ type: 'doc', content: docContent }).check();
+        } catch {
+          // 解析或 ProseMirror Schema 校验失败时回退原生粘贴，避免吞掉用户输入
+          return false;
+        }
+
+        const docBefore = currentEditor.state.doc;
+        let inserted = false;
+        try {
+          inserted = currentEditor.commands.insertContent(parsed.content);
+        } catch {
+          if (!currentEditor.state.doc.eq(docBefore)) {
+            event.preventDefault();
+            return true;
+          }
+          return false;
+        }
+        if (!inserted && currentEditor.state.doc.eq(docBefore)) {
+          return false;
+        }
 
         event.preventDefault();
-        currentEditor.chain().focus().insertContent(parsed.content).run();
+        currentEditor.commands.focus();
         onToastRef.current(
           i18n.t('editor:toast.markdownPasted', { shortcut: getUndoShortcutLabel() }),
         );
