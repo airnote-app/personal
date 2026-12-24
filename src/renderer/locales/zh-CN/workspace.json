@@ -143,8 +143,6 @@
     "vaultSubtitle": "偏好设置 · 隐私锁 · 备份导出",
     "menuPreferences": "偏好设置 ({{shortcut}})",
     "menuLockNow": "立即锁定 ({{shortcut}})",
-    "menuEnableLock": "开启应用锁 / Touch ID",
-    "menuEnableLockPasscode": "开启本地应用锁",
     "menuExportPdf": "导出当前页为 PDF",
     "menuOpenDataDir": "在 Finder 中打开数据目录",
     "menuOpenDataDirWin": "在文件资源管理器中打开数据目录",

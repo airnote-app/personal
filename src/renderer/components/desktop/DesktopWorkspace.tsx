@@ -764,21 +764,19 @@ export function DesktopWorkspace({
                   <span>⚙️</span>{' '}
                   {t('workspace:sidebar.menuPreferences', { shortcut: shortcuts.settings })}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    onLockNow();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer text-left hover:bg-black/5"
-                >
-                  <span>🔒</span>{' '}
-                  {lockEnabled
-                    ? t('workspace:sidebar.menuLockNow', { shortcut: shortcuts.lock })
-                    : isMac
-                      ? t('workspace:sidebar.menuEnableLock')
-                      : t('workspace:sidebar.menuEnableLockPasscode')}
-                </button>
+                {lockEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onLockNow();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer text-left hover:bg-black/5"
+                  >
+                    <span>🔒</span>{' '}
+                    {t('workspace:sidebar.menuLockNow', { shortcut: shortcuts.lock })}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

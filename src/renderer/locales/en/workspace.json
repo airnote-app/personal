@@ -143,8 +143,6 @@
     "vaultSubtitle": "Settings · Privacy Lock · Backup",
     "menuPreferences": "Settings ({{shortcut}})",
     "menuLockNow": "Lock now ({{shortcut}})",
-    "menuEnableLock": "Enable App Lock / Touch ID",
-    "menuEnableLockPasscode": "Enable App Lock",
     "menuExportPdf": "Export current page as PDF",
     "menuOpenDataDir": "Open data folder in Finder",
     "menuOpenDataDirWin": "Open data folder in Explorer",

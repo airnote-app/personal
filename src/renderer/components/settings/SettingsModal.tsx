@@ -653,7 +653,7 @@ export function SettingsModal({
                           setRelaunching(true);
                           void onRelaunchApp().finally(() => setRelaunching(false));
                         }}
-                        className="px-3 py-1 rounded-xl text-xs font-semibold crystal-pill shrink-0 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1 rounded-xl text-xs font-semibold crystal-pill shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                         style={{ color: 'var(--accent-primary)' }}
                       >
                         {relaunching
@@ -674,11 +674,11 @@ export function SettingsModal({
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
                 >
                   <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl crystal-pill flex items-center justify-center">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl crystal-pill flex items-center justify-center shrink-0">
                         <Lock className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                           {t('privacy:settings.appLockTitle')}
                         </div>
@@ -689,7 +689,7 @@ export function SettingsModal({
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       {!lockStatus.lockEnabled ? (
                         <button
                           type="button"
@@ -697,7 +697,7 @@ export function SettingsModal({
                             setPrivacyError(null);
                             setPrivacyAction(privacyAction === 'enable' ? 'none' : 'enable');
                           }}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white btn-crystal-primary cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           {t('privacy:settings.enableButton')}
                         </button>
@@ -710,7 +710,7 @@ export function SettingsModal({
                               setUseSystemAuthReset(false);
                               setPrivacyAction(privacyAction === 'change' ? 'none' : 'change');
                             }}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill cursor-pointer shrink-0 whitespace-nowrap"
                             style={{ color: 'var(--text-primary)' }}
                           >
                             {t('privacy:settings.changePasscodeButton')}
@@ -722,7 +722,7 @@ export function SettingsModal({
                               setUseSystemAuthReset(false);
                               setPrivacyAction(privacyAction === 'disable' ? 'none' : 'disable');
                             }}
-                            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-500 crystal-pill cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-500 crystal-pill cursor-pointer shrink-0 whitespace-nowrap"
                           >
                             {t('privacy:settings.disableButton')}
                           </button>
@@ -967,10 +967,10 @@ export function SettingsModal({
                   </label>
 
                   <div
-                    className="flex items-center justify-between p-3.5 rounded-2xl border"
+                    className="flex items-center justify-between gap-4 p-3.5 rounded-2xl border"
                     style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
                         {t('privacy:settings.autoLockTitle')}
                       </div>
@@ -982,7 +982,7 @@ export function SettingsModal({
                       value={prefs.autoLockMinutes}
                       disabled={!lockStatus.lockEnabled}
                       onChange={(e) => void onUpdatePrefs({ autoLockMinutes: Number(e.target.value) })}
-                      className="px-3 py-1.5 rounded-xl text-xs font-medium crystal-input outline-none"
+                      className="px-3 py-1.5 rounded-xl text-xs font-medium crystal-input outline-none shrink-0"
                     >
                       <option value={0}>{t('privacy:settings.autoLockOff')}</option>
                       <option value={3}>{t('privacy:settings.autoLockMinutes', { minutes: 3 })}</option>
@@ -1022,15 +1022,15 @@ export function SettingsModal({
                   className="p-4 rounded-2xl border space-y-3"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      <HardDrive className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
-                      {t('data:storage.title')}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold min-w-0" style={{ color: 'var(--text-primary)' }}>
+                      <HardDrive className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                      <span className="truncate">{t('data:storage.title')}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => void backupApi.openDataDir()}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
@@ -1095,7 +1095,7 @@ export function SettingsModal({
                       type="button"
                       disabled={exporting}
                       onClick={() => void handleExportArchive()}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-crystal-primary flex items-center gap-1.5 cursor-pointer shrink-0"
+                      className="px-4 py-2 rounded-xl text-xs font-semibold text-white btn-crystal-primary flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
                       {exporting ? t('data:archive.exporting') : t('data:archive.exportButton')}
@@ -1103,8 +1103,8 @@ export function SettingsModal({
                   </div>
 
                   <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-medium min-w-0 truncate" style={{ color: 'var(--text-secondary)' }}>
                         {pickedFile
                           ? t('data:archive.pickedFile', { filename: pickedFile.filename })
                           : t('data:archive.restorePrompt')}
@@ -1112,7 +1112,7 @@ export function SettingsModal({
                       <button
                         type="button"
                         onClick={() => void handlePickImportFile()}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         <Upload className="w-3.5 h-3.5" />
@@ -1158,8 +1158,8 @@ export function SettingsModal({
                   className="p-4 rounded-2xl border space-y-3"
                   style={{ borderColor: 'var(--border-subtle)', background: 'var(--surface-soft)' }}
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
                       <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                         {t('data:snapshots.title')}
                       </div>
@@ -1171,7 +1171,7 @@ export function SettingsModal({
                       type="button"
                       disabled={creatingSnapshot || loadingStorage}
                       onClick={() => void handleCreateSnapshot()}
-                      className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold crystal-pill flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                       style={{ color: 'var(--text-primary)' }}
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${creatingSnapshot ? 'animate-spin' : ''}`} />
@@ -1224,7 +1224,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       onClick={openClearAllModal}
-                      className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap shadow-sm"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       {t('data:clearAll.triggerButton')}

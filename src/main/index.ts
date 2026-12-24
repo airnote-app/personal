@@ -252,6 +252,7 @@ if (!gotSingleInstanceLock) {
 
     function buildTrayMenu(): Menu {
       const shortcuts = getPlatformShortcutLabels(process.platform);
+      const lockEnabled = privacyService.getPreferences().lockEnabled;
       return Menu.buildFromTemplate([
         { label: tMain('tray.showApp'), click: () => showAndFocusWindow() },
         {
@@ -261,13 +262,17 @@ if (!gotSingleInstanceLock) {
             sendToRenderer('menu:command', 'search');
           },
         },
-        {
-          label: tMain('tray.lockNow', { shortcut: shortcuts.lock }),
-          click: () => {
-            const status = privacyService.lockNow();
-            sendToRenderer('privacy:locked', status.locked);
-          },
-        },
+        ...(lockEnabled
+          ? [
+              {
+                label: tMain('tray.lockNow', { shortcut: shortcuts.lock }),
+                click: () => {
+                  const status = privacyService.lockNow();
+                  sendToRenderer('privacy:locked', status.locked);
+                },
+              },
+            ]
+          : []),
         { type: 'separator' },
         {
           label: tMain('tray.quit'),
